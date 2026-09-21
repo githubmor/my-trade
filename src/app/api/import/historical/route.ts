@@ -1,20 +1,21 @@
 import { NextResponse } from 'next/server';
 
-import { TsetmcHistoricalImporter } from '@/lib/importers/historical-data.importer';
+import { createImportRun } from '@/lib/raw/import-runs.repository';
+
+import { createImportRunItems } from '@/lib/raw/import-run-items.repository';
 
 export async function POST() {
-  const importer = new TsetmcHistoricalImporter();
-
-  const importRunId = await importer.createRun();
-
-  void importer.processRun(importRunId, 10).catch(async (error) => {
-    console.error(`[TSETMC] Historical import ${importRunId} failed`, error);
+  const importRunId = await createImportRun({
+    source: 'tsetmc',
+    importType: 'historical_daily_prices'
   });
+
+  await createImportRunItems(importRunId);
 
   return NextResponse.json(
     {
       importRunId,
-      status: 'running'
+      status: 'created'
     },
     { status: 202 }
   );
