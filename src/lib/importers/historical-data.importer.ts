@@ -14,6 +14,7 @@ import {
   markImportItemRunning,
   resetRunningImportRunItems
 } from '@/lib/raw/import-run-items.repository';
+import { createImportRun, updateImportRun } from '../raw/import-runs.repository';
 
 async function withRetry<T>(operation: () => Promise<T>, attempts = 3): Promise<T> {
   let lastError: unknown;
@@ -42,34 +43,24 @@ async function withRetry<T>(operation: () => Promise<T>, attempts = 3): Promise<
 export class TsetmcHistoricalImporter {
   private readonly source = new TsetmcSource();
 
-  async run(options?: { limit?: number }) {
-    const runResult = await db.query<{ id: number }>(
-      `
-        INSERT INTO raw.import_runs (
-          source,
-          import_type,
-          status
-        )
-        VALUES (
-          'tsetmc',
-          'historical_daily_prices',
-          'running'
-        )
-        RETURNING id;
-      `
-    );
-
-    const importRunId = runResult.rows[0].id;
+  async createRun(): Promise<number> {
+    const importRunId = await createImportRun({
+      source: 'tsetmc',
+      importType: 'historical_daily_prices'
+    });
 
     await createImportRunItems(importRunId);
 
+    return importRunId;
+  }
+
+  async processRun(importRunId: number) {
     await resetRunningImportRunItems(importRunId);
 
-    let failedInstruments = 0;
-    const limit = options?.limit ?? 10;
-    let remaining = limit;
+    let processed = 0;
+    let failed = 0;
 
-    while (remaining > 0) {
+    while (true) {
       const items = await getPendingImportRunItems(importRunId, 1);
 
       if (!items.length) {
@@ -77,7 +68,6 @@ export class TsetmcHistoricalImporter {
       }
 
       const item = items[0];
-      remaining--;
 
       await markImportItemRunning(item.id);
 
@@ -86,15 +76,10 @@ export class TsetmcHistoricalImporter {
 
         const sourceRecordId = await insertSourceRecord({
           source: this.source.name,
-
           endpoint: 'ClosingPrice/GetClosingPriceDailyList',
-
           sourceId: item.source_id,
-
           instrumentId: item.instrument_id,
-
           observedAt: new Date(),
-
           payload: records
         });
 
@@ -131,74 +116,80 @@ export class TsetmcHistoricalImporter {
 
           processedRecords++;
         }
+
+        await markImportItemCompleted(item.id, records.length, processedRecords);
+
+        processed++;
+
+        // مهم: progress را حین اجرا آپدیت کن
+        await updateRunProgress(importRunId);
+
         console.log(`[TSETMC] Completed ${item.symbol ?? item.source_id}: ${processedRecords} records`);
       } catch (error) {
-        failedInstruments++;
-
         await markImportItemFailed(item.id, error);
+
+        failed++;
+
+        await updateRunProgress(importRunId);
 
         console.error(`[TSETMC] Failed ${item.symbol ?? item.source_id}`, error);
       }
     }
 
-    const summary = await db.query<{
-      total: number;
-      completed: number;
-      failed: number;
-      pending: number;
-    }>(
-      `
-        SELECT
-          COUNT(*)::int AS total,
-
-          COUNT(*) FILTER (
-            WHERE status = 'completed'
-          )::int AS completed,
-
-          COUNT(*) FILTER (
-            WHERE status = 'failed'
-          )::int AS failed,
-
-          COUNT(*) FILTER (
-            WHERE status = 'pending'
-          )::int AS pending
-
-        FROM raw.import_run_items
-        WHERE import_run_id = $1;
-      `,
-      [importRunId]
-    );
-
-    const result = summary.rows[0];
-
-    await db.query(
-      `
-        UPDATE raw.import_runs
-        SET
-          finished_at = now(),
-          status = CASE
-            WHEN $2 = 0 AND $3 = 0
-              THEN 'completed'
-            ELSE 'completed_with_errors'
-          END,
-          total_records = $1,
-          processed_records = $2,
-          failed_records = $3
-        WHERE id = $4;
-      `,
-      [result.total, result.completed, result.failed, importRunId]
-    );
+    await updateRunProgress(importRunId);
 
     return {
-      importRunId,
-
-      totalInstruments: result.total,
-
-      processedInstruments: result.completed,
-
-      failedInstruments: result.failed,
-
-      pendingInstruments: result.pending
+      processed,
+      failed
     };
   }
+}
+
+async function updateRunProgress(importRunId: number) {
+  const result = await db.query<{
+    total: number;
+    completed: number;
+    failed: number;
+    pending: number;
+    running: number;
+  }>(
+    `
+      SELECT
+        COUNT(*)::int AS total,
+
+        COUNT(*) FILTER (
+          WHERE status = 'completed'
+        )::int AS completed,
+
+        COUNT(*) FILTER (
+          WHERE status = 'failed'
+        )::int AS failed,
+
+        COUNT(*) FILTER (
+          WHERE status = 'pending'
+        )::int AS pending,
+
+        COUNT(*) FILTER (
+          WHERE status = 'running'
+        )::int AS running
+
+      FROM raw.import_run_items
+      WHERE import_run_id = $1;
+    `,
+    [importRunId]
+  );
+
+  const progress = result.rows[0];
+
+  const finished = progress.pending === 0 && progress.running === 0;
+
+  await updateImportRun(importRunId, {
+    status: finished ? (progress.failed > 0 ? 'completed_with_errors' : 'completed') : 'running',
+
+    totalRecords: progress.total,
+    processedRecords: progress.completed,
+    failedRecords: progress.failed
+  });
+
+  return progress;
 }

@@ -21,64 +21,6 @@ export interface ImportRun {
   createdAt: Date;
 }
 
-interface ImportRunRow {
-  id: number;
-  source: string;
-  import_type: string;
-  started_at: Date;
-  finished_at: Date | null;
-  status: ImportRunStatus;
-  total_records: number;
-  processed_records: number;
-  failed_records: number;
-  error_message: string | null;
-  created_at: Date;
-}
-
-function mapImportRun(row: ImportRunRow): ImportRun {
-  return {
-    id: row.id,
-    source: row.source,
-    importType: row.import_type,
-    startedAt: row.started_at,
-    finishedAt: row.finished_at,
-    status: row.status,
-    totalRecords: row.total_records,
-    processedRecords: row.processed_records,
-    failedRecords: row.failed_records,
-    errorMessage: row.error_message,
-    createdAt: row.created_at
-  };
-}
-
-export async function createImportRun(input: CreateImportRunInput): Promise<ImportRun> {
-  const result = await db.query<ImportRunRow>(
-    `
-      INSERT INTO raw.import_runs (
-        source,
-        import_type,
-        status
-      )
-      VALUES ($1, $2, 'running')
-      RETURNING
-        id,
-        source,
-        import_type,
-        started_at,
-        finished_at,
-        status,
-        total_records,
-        processed_records,
-        failed_records,
-        error_message,
-        created_at
-    `,
-    [input.source, input.importType]
-  );
-
-  return mapImportRun(result.rows[0]);
-}
-
 export async function updateImportRunProgress(
   id: number,
   progress: {
@@ -124,5 +66,63 @@ export async function failImportRun(id: number, errorMessage: string): Promise<v
       WHERE id = $1
     `,
     [id, errorMessage]
+  );
+}
+
+export async function createImportRun(params: { source: string; importType: string }) {
+  const result = await db.query<{ id: number }>(
+    `
+      INSERT INTO raw.import_runs (
+        source,
+        import_type,
+        status
+      )
+      VALUES ($1, $2, 'running')
+      RETURNING id;
+    `,
+    [params.source, params.importType]
+  );
+
+  return result.rows[0].id;
+}
+
+export async function updateImportRun(
+  importRunId: number,
+  params: {
+    status: string;
+    totalRecords?: number;
+    processedRecords?: number;
+    failedRecords?: number;
+    errorMessage?: string | null;
+  }
+) {
+  await db.query(
+    `
+      UPDATE raw.import_runs
+      SET
+        status = $2,
+        total_records = COALESCE($3, total_records),
+        processed_records = COALESCE($4, processed_records),
+        failed_records = COALESCE($5, failed_records),
+        error_message = $6,
+        finished_at = CASE
+          WHEN $2 IN (
+            'completed',
+            'completed_with_errors',
+            'failed'
+          )
+          THEN now()
+          ELSE finished_at
+        END
+      WHERE id = $1;
+    `,
+    [
+      importRunId,
+      params.status,
+      params.totalRecords ?? null,
+      params.processedRecords ?? null,
+      params.failedRecords ?? null,
+      params.errorMessage ?? null
+    ]
   );
 }
