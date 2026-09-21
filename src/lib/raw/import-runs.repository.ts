@@ -126,3 +126,62 @@ export async function updateImportRun(
     ]
   );
 }
+
+export async function getImportRunStatus(importRunId: number): Promise<string | null> {
+  const result = await db.query<{ status: string }>(
+    `
+      SELECT status
+      FROM raw.import_runs
+      WHERE id = $1;
+    `,
+    [importRunId]
+  );
+
+  return result.rows[0]?.status ?? null;
+}
+
+export async function setImportRunStatus(importRunId: number, status: 'running' | 'paused' | 'stopped') {
+  const result = await db.query<{
+    status: string;
+  }>(
+    `
+      UPDATE raw.import_runs
+      SET
+        status = $2,
+        updated_at = now()
+      WHERE id = $1
+        AND status IN (
+          'created',
+          'running',
+          'paused'
+        )
+      RETURNING status;
+    `,
+    [importRunId, status]
+  );
+
+  return result.rows[0]?.status ?? null;
+}
+
+export async function getActiveImportRun() {
+  const result = await db.query<{
+    id: number;
+    status: string;
+  }>(`
+    SELECT
+      id,
+      status
+    FROM raw.import_runs
+    WHERE source = 'tsetmc'
+      AND import_type = 'historical_daily_prices'
+      AND status IN (
+        'created',
+        'running',
+        'paused'
+      )
+    ORDER BY id DESC
+    LIMIT 1;
+  `);
+
+  return result.rows[0] ?? null;
+}

@@ -14,7 +14,7 @@ import {
   markImportItemRunning,
   resetRunningImportRunItems
 } from '@/lib/raw/import-run-items.repository';
-import { createImportRun, updateImportRun } from '../raw/import-runs.repository';
+import { createImportRun, getImportRunStatus, updateImportRun } from '../raw/import-runs.repository';
 
 async function withRetry<T>(operation: () => Promise<T>, attempts = 3): Promise<T> {
   let lastError: unknown;
@@ -61,6 +61,17 @@ export class TsetmcHistoricalImporter {
     let failed = 0;
 
     while (true) {
+      const status = await getImportRunStatus(importRunId);
+
+      if (status === 'paused' || status === 'stopped') {
+        console.log(`[TSETMC] Worker stopped because run ${importRunId} is ${status}`);
+
+        break;
+      }
+
+      if (status !== 'running') {
+        throw new Error(`Unexpected import run status: ${status}`);
+      }
       const items = await getPendingImportRunItems(importRunId, 1);
 
       if (!items.length) {
@@ -136,7 +147,11 @@ export class TsetmcHistoricalImporter {
       }
     }
 
-    await updateRunProgress(importRunId);
+    const finalStatus = await getImportRunStatus(importRunId);
+
+    if (finalStatus === 'running') {
+      await updateRunProgress(importRunId);
+    }
 
     return {
       processed,
