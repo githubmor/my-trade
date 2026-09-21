@@ -9,9 +9,12 @@ export async function createImportRunItems(importRunId: number) {
       )
       SELECT
         $1,
-        id
-      FROM market.instruments
-      WHERE source = 'tsetmc'
+        i.id
+      FROM market.instruments i
+      LEFT JOIN market.instrument_latest_data ild
+        ON ild.instrument_id = i.id
+      WHERE i.source = 'tsetmc'
+        AND ild.instrument_id IS NULL
       ON CONFLICT (import_run_id, instrument_id)
       DO NOTHING;
     `,
@@ -111,3 +114,34 @@ export async function resetRunningImportRunItems(importRunId: number) {
   );
 }
 
+export async function createAllImportRunItems(importRunId: number) {
+  await db.query(
+    `
+      INSERT INTO raw.import_run_items (
+        import_run_id,
+        instrument_id
+      )
+      SELECT
+        $1,
+        id
+      FROM market.instruments
+      WHERE source = 'tsetmc'
+      ON CONFLICT (import_run_id, instrument_id)
+      DO NOTHING;
+    `,
+    [importRunId]
+  );
+}
+
+export async function getImportRunItemCount(importRunId: number): Promise<number> {
+  const result = await db.query<{ count: string }>(
+    `
+      SELECT COUNT(*)::text AS count
+      FROM raw.import_run_items
+      WHERE import_run_id = $1;
+    `,
+    [importRunId]
+  );
+
+  return Number(result.rows[0]?.count ?? 0);
+}

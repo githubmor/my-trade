@@ -21,25 +21,29 @@ async function main() {
         continue;
       }
 
-      console.log(`[TSETMC] Found active run ${run.id} (${run.status})`);
-
       if (run.status === 'paused') {
         await sleep(POLL_INTERVAL);
         continue;
       }
 
       if (run.status === 'created') {
-        console.log(`[TSETMC] Run ${run.id} is created, waiting for start`);
-
         await sleep(POLL_INTERVAL);
         continue;
       }
 
       if (run.status === 'running') {
-        await importer.processRun(run.id);
+        console.log(`[TSETMC] Starting processing run ${run.id}`);
+
+        const result = await importer.processRun(run.id);
+
+        console.log(`[TSETMC] Run ${run.id} processing finished`, result);
+
+        continue;
       }
+
+      await sleep(POLL_INTERVAL);
     } catch (error) {
-      console.error('[TSETMC] Worker iteration failed', error);
+      console.error('[TSETMC] Worker error:', error);
 
       await sleep(POLL_INTERVAL);
     }
@@ -47,7 +51,7 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error('[TSETMC] Historical worker crashed', error);
+  console.error('[TSETMC] Worker crashed:', error);
 
   process.exitCode = 1;
 });

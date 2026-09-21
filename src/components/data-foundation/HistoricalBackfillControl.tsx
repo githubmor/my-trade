@@ -88,21 +88,23 @@ export default function HistoricalBackfillControl() {
 
   const run = runs?.[0] ?? null;
 
-  async function startOrResume() {
-    try {
-      const response = await fetch('/api/import/historical/start', {
-        method: 'POST'
-      });
+async function startOrResume() {
+  const response = await fetch('/api/import/historical/start', {
+    method: 'POST'
+  });
 
-      if (!response.ok) {
-        throw new Error('Failed to start import');
-      }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
 
-      await mutate();
-    } catch (error) {
-      console.error(error);
-    }
+    throw new Error(body?.error ?? 'Failed to start historical import');
   }
+
+  const result = await response.json();
+
+  console.log('[TSETMC] Start result:', result);
+
+  await mutate();
+}
 
   async function control(action: 'pause' | 'stop') {
     if (!run) {

@@ -166,21 +166,23 @@ export async function getActiveImportRun() {
   const result = await db.query<{
     id: number;
     status: string;
-  }>(`
-    SELECT
-      id,
-      status
-    FROM raw.import_runs
-    WHERE source = 'tsetmc'
-      AND import_type = 'historical_daily_prices'
-      AND status IN (
-        'created',
-        'running',
-        'paused'
-      )
-    ORDER BY id DESC
-    LIMIT 1;
-  `);
+  }>(
+    `
+      SELECT
+        id,
+        status
+      FROM raw.import_runs
+      WHERE source = 'tsetmc'
+        AND import_type = 'historical_daily_prices'
+        AND status IN (
+          'created',
+          'running',
+          'paused'
+        )
+      ORDER BY id DESC
+      LIMIT 1;
+    `
+  );
 
   return result.rows[0] ?? null;
 }
