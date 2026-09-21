@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
-import { createImportRun, getActiveImportRun, setImportRunStatus } from '@/lib/raw/import-runs.repository';
+
+import { createImportRun, getActiveImportRun, transitionImportRun } from '@/lib/raw/import-runs.repository';
+
 import { createImportRunItems } from '@/lib/raw/import-run-items.repository';
 
 export async function POST() {
   try {
     const activeRun = await getActiveImportRun();
 
-    // Already running
     if (activeRun?.status === 'running') {
       return NextResponse.json({
         runId: activeRun.id,
@@ -15,18 +16,26 @@ export async function POST() {
       });
     }
 
-    // Resume paused/created run
-    if (activeRun?.status === 'paused' || activeRun?.status === 'created') {
-      await setImportRunStatus(activeRun.id, 'running');
+    if (activeRun?.status === 'paused') {
+      const status = await transitionImportRun(activeRun.id, 'resume');
 
       return NextResponse.json({
         runId: activeRun.id,
-        status: 'running',
+        status,
         action: 'resumed'
       });
     }
 
-    // Create a completely new run
+    if (activeRun?.status === 'created') {
+      const status = await transitionImportRun(activeRun.id, 'start');
+
+      return NextResponse.json({
+        runId: activeRun.id,
+        status,
+        action: 'started'
+      });
+    }
+
     const runId = await createImportRun({
       source: 'tsetmc',
       importType: 'historical_daily_prices'
@@ -34,13 +43,13 @@ export async function POST() {
 
     await createImportRunItems(runId);
 
-    await setImportRunStatus(runId, 'running');
+    const status = await transitionImportRun(runId, 'start');
 
     return NextResponse.json(
       {
         runId,
-        status: 'running',
-        action: 'started'
+        status,
+        action: 'created_and_started'
       },
       { status: 202 }
     );

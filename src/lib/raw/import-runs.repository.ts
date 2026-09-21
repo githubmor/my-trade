@@ -1,6 +1,5 @@
 import { db } from '@/lib/db';
 
-export type ImportRunStatus = 'running' | 'completed' | 'failed';
 
 export interface CreateImportRunInput {
   source: string;
@@ -77,7 +76,7 @@ export async function createImportRun(params: { source: string; importType: stri
         import_type,
         status
       )
-      VALUES ($1, $2, 'running')
+      VALUES ($1, $2, 'created')
       RETURNING id;
     `,
     [params.source, params.importType]
@@ -184,4 +183,78 @@ export async function getActiveImportRun() {
   `);
 
   return result.rows[0] ?? null;
+}
+
+export type ImportRunStatus =
+  | 'created'
+  | 'running'
+  | 'paused'
+  | 'stopped'
+  | 'completed'
+  | 'completed_with_errors'
+  | 'failed';
+
+export type ImportRunAction = 'start' | 'pause' | 'resume' | 'stop';
+
+export async function transitionImportRun(importRunId: number, action: ImportRunAction) {
+  const result = await db.query<{
+    status: ImportRunStatus;
+  }>(
+    `
+      SELECT status
+      FROM raw.import_runs
+      WHERE id = $1;
+    `,
+    [importRunId]
+  );
+
+  const currentStatus = result.rows[0]?.status;
+
+  if (!currentStatus) {
+    throw new Error(`Import run ${importRunId} not found`);
+  }
+
+  const transitions: Record<ImportRunAction, Partial<Record<ImportRunStatus, ImportRunStatus>>> = {
+    start: {
+      created: 'running'
+    },
+
+    pause: {
+      running: 'paused'
+    },
+
+    resume: {
+      paused: 'running'
+    },
+
+    stop: {
+      created: 'stopped',
+      running: 'stopped',
+      paused: 'stopped'
+    }
+  };
+
+  const nextStatus = transitions[action][currentStatus];
+
+  if (!nextStatus) {
+    throw new Error(`Cannot ${action} import run ${importRunId} from status ${currentStatus}`);
+  }
+
+  await db.query(
+    `
+      UPDATE raw.import_runs
+      SET
+        status = $2,
+        updated_at = now(),
+        finished_at = CASE
+          WHEN $2 = 'stopped'
+          THEN now()
+          ELSE finished_at
+        END
+      WHERE id = $1;
+    `,
+    [importRunId, nextStatus]
+  );
+
+  return nextStatus;
 }

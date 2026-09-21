@@ -1,99 +1,42 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
-import { getImportRunStatus, setImportRunStatus } from '@/lib/raw/import-runs.repository';
+import { transitionImportRun, type ImportRunAction } from '@/lib/raw/import-runs.repository';
 
-type Action = 'start' | 'pause' | 'resume' | 'stop';
+const ACTIONS: ImportRunAction[] = ['start', 'pause', 'resume', 'stop'];
 
 export async function POST(
-  request: Request,
-  context: {
+  request: NextRequest,
+  {
+    params
+  }: {
     params: Promise<{ runId: string }>;
   }
 ) {
-  const { runId } = await context.params;
+  try {
+    const { runId } = await params;
 
-  const id = Number(runId);
+    const body = await request.json();
 
-  if (!Number.isInteger(id)) {
-    return NextResponse.json({ error: 'Invalid runId' }, { status: 400 });
+    const action = body.action as ImportRunAction;
+
+    if (!ACTIONS.includes(action)) {
+      return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+    }
+
+    const status = await transitionImportRun(Number(runId), action);
+
+    return NextResponse.json({
+      runId: Number(runId),
+      status
+    });
+  } catch (error) {
+    console.error('[TSETMC] Import control failed', error);
+
+    return NextResponse.json(
+      {
+        error: error instanceof Error ? error.message : 'Import control failed'
+      },
+      { status: 400 }
+    );
   }
-
-  const body = (await request.json()) as {
-    action?: Action;
-  };
-
-  const action = body.action;
-
-  if (action !== 'start' && action !== 'pause' && action !== 'resume' && action !== 'stop') {
-    return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
-  }
-
-  const currentStatus = await getImportRunStatus(id);
-
-  if (!currentStatus) {
-    return NextResponse.json({ error: 'Import run not found' }, { status: 404 });
-  }
-
-  let nextStatus: 'running' | 'paused' | 'stopped';
-
-  switch (action) {
-    case 'start':
-      if (currentStatus !== 'created') {
-        return NextResponse.json(
-          {
-            error: `Cannot start run from status "${currentStatus}"`
-          },
-          { status: 409 }
-        );
-      }
-
-      nextStatus = 'running';
-      break;
-
-    case 'pause':
-      if (currentStatus !== 'running') {
-        return NextResponse.json(
-          {
-            error: `Cannot pause run from status "${currentStatus}"`
-          },
-          { status: 409 }
-        );
-      }
-
-      nextStatus = 'paused';
-      break;
-
-    case 'resume':
-      if (currentStatus !== 'paused') {
-        return NextResponse.json(
-          {
-            error: `Cannot resume run from status "${currentStatus}"`
-          },
-          { status: 409 }
-        );
-      }
-
-      nextStatus = 'running';
-      break;
-
-    case 'stop':
-      if (currentStatus !== 'created' && currentStatus !== 'running' && currentStatus !== 'paused') {
-        return NextResponse.json(
-          {
-            error: `Cannot stop run from status "${currentStatus}"`
-          },
-          { status: 409 }
-        );
-      }
-
-      nextStatus = 'stopped';
-      break;
-  }
-
-  const status = await setImportRunStatus(id, nextStatus);
-
-  return NextResponse.json({
-    runId: id,
-    status
-  });
 }
