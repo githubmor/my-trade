@@ -1,11 +1,15 @@
-import { DayDetails } from '@/components/lib';
+'use client';
 
-export default async function Home() {
-  const parameters = {
-    insId: '35331248532537562',
-    dEven: 20230201 // Date in format of YYYYMMDD
-  };
+import { useRouter } from 'next/navigation';
 
-  const data = await DayDetails.getOrderBook(parameters);
-  return <>{JSON.stringify(data)}</>;
+export default function HomePage() {
+  const router = useRouter();
+
+  return (
+    <main className="flex min-h-screen items-center justify-center">
+      <button type="button" onClick={() => router.push('/market')} className="btn btn-primary">
+        مشاهده بازار
+      </button>
+    </main>
+  );
 }

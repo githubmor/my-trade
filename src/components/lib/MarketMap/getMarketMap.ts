@@ -30,6 +30,7 @@ export default async function getMarketMap(
         options
       )
     );
+    console.log('🚀 ~ getMarketMap ~ response:', response?.data);
 
     if (error) return { error };
     if (!response) return { error: new Error('NoData') };

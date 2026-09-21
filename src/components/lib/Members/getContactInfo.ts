@@ -16,6 +16,7 @@ export default async function getContactInfo(params: GetContactInfoParams, optio
         options
       )
     );
+    console.log('🚀 ~ getContactInfo ~ response:', response);
 
     if (error) {
       return { error };
