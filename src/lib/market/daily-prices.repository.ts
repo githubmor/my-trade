@@ -97,8 +97,24 @@ export interface UpsertDailyPriceInput {
   sourceRecordId?: number | null;
 }
 
-export async function upsertDailyPrice(input: UpsertDailyPriceInput): Promise<DailyPrice> {
-  const result = await db.query<DailyPriceRow>(
+export async function upsertDailyPrice(params: {
+  instrumentId: number;
+  tradingDate: Date;
+
+  openPrice: number | null;
+  highPrice: number | null;
+  lowPrice: number | null;
+  closePrice: number | null;
+  lastPrice: number | null;
+  previousClose: number | null;
+
+  volume: number | null;
+  tradeCount: number | null;
+  tradeValue: number | null;
+
+  sourceRecordId: number | null;
+}) {
+  const result = await db.query(
     `
       INSERT INTO market.daily_prices (
         instrument_id,
@@ -115,10 +131,13 @@ export async function upsertDailyPrice(input: UpsertDailyPriceInput): Promise<Da
         source_record_id
       )
       VALUES (
-        $1, $2, $3, $4, $5, $6,
-        $7, $8, $9, $10, $11, $12
+        $1, $2, $3, $4, $5, $6, $7,
+        $8, $9, $10, $11, $12
       )
-      ON CONFLICT (instrument_id, trading_date)
+      ON CONFLICT (
+        instrument_id,
+        trading_date
+      )
       DO UPDATE SET
         open_price = EXCLUDED.open_price,
         high_price = EXCLUDED.high_price,
@@ -131,38 +150,23 @@ export async function upsertDailyPrice(input: UpsertDailyPriceInput): Promise<Da
         trade_value = EXCLUDED.trade_value,
         source_record_id = EXCLUDED.source_record_id,
         updated_at = now()
-      RETURNING
-        id,
-        instrument_id,
-        trading_date,
-        open_price,
-        high_price,
-        low_price,
-        close_price,
-        last_price,
-        previous_close,
-        volume,
-        trade_count,
-        trade_value,
-        source_record_id,
-        created_at,
-        updated_at
+      RETURNING *;
     `,
     [
-      input.instrumentId,
-      input.tradingDate,
-      input.openPrice ?? null,
-      input.highPrice ?? null,
-      input.lowPrice ?? null,
-      input.closePrice ?? null,
-      input.lastPrice ?? null,
-      input.previousClose ?? null,
-      input.volume ?? null,
-      input.tradeCount ?? null,
-      input.tradeValue ?? null,
-      input.sourceRecordId ?? null
+      params.instrumentId,
+      params.tradingDate,
+      params.openPrice,
+      params.highPrice,
+      params.lowPrice,
+      params.closePrice,
+      params.lastPrice,
+      params.previousClose,
+      params.volume,
+      params.tradeCount,
+      params.tradeValue,
+      params.sourceRecordId
     ]
   );
 
-  return mapDailyPrice(result.rows[0]);
+  return result.rows[0];
 }

@@ -1,7 +1,6 @@
-import type { RawDailyPrice } from '@/lib/raw/raw-daily-price.types';
+import type { TsetmcRawDailyPrice } from '@/lib/raw/raw-daily-price.types';
 
 export interface NormalizedDailyPrice {
-  sourceId: string;
   tradingDate: Date;
 
   openPrice: number | null;
@@ -16,32 +15,38 @@ export interface NormalizedDailyPrice {
   tradeValue: number | null;
 }
 
-export function normalizeDailyPrice(input: RawDailyPrice): NormalizedDailyPrice {
-  return {
-    sourceId: input.sourceId,
-    tradingDate: input.tradingDate,
-
-    openPrice: normalizeNumber(input.openPrice),
-    highPrice: normalizeNumber(input.highPrice),
-    lowPrice: normalizeNumber(input.lowPrice),
-    closePrice: normalizeNumber(input.closePrice),
-    lastPrice: normalizeNumber(input.lastPrice),
-    previousClose: normalizeNumber(input.previousClose),
-
-    volume: normalizeNumber(input.volume),
-    tradeCount: normalizeNumber(input.tradeCount),
-    tradeValue: normalizeNumber(input.tradeValue)
-  };
+function toNumber(value: number): number | null {
+  return Number.isFinite(value) ? value : null;
 }
 
-function normalizeNumber(value: number | null | undefined): number | null {
-  if (value === null || value === undefined) {
-    return null;
+function parseTsetmcDate(deven: number): Date {
+  const value = String(deven);
+
+  if (!/^\d{8}$/.test(value)) {
+    throw new Error(`Invalid TSETMC date: ${deven}`);
   }
 
-  if (!Number.isFinite(value)) {
-    return null;
-  }
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(4, 6));
+  const day = Number(value.slice(6, 8));
 
-  return value;
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+export function normalizeDailyPrice(raw: TsetmcRawDailyPrice): NormalizedDailyPrice {
+  return {
+    tradingDate: parseTsetmcDate(raw.dEven),
+
+    openPrice: toNumber(raw.priceFirst),
+    highPrice: toNumber(raw.priceMax),
+    lowPrice: toNumber(raw.priceMin),
+
+    closePrice: toNumber(raw.pClosing),
+    lastPrice: toNumber(raw.pDrCotVal),
+    previousClose: toNumber(raw.priceYesterday),
+
+    volume: toNumber(raw.qTotTran5J),
+    tradeCount: toNumber(raw.zTotTran),
+    tradeValue: toNumber(raw.qTotCap)
+  };
 }

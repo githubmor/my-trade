@@ -1,5 +1,6 @@
-import { createHash } from 'node:crypto';
 import { db } from '@/lib/db';
+import { createHash } from 'node:crypto';
+import crypto from 'node:crypto';
 
 export interface CreateSourceRecordInput {
   source: string;
@@ -103,4 +104,55 @@ export async function createSourceRecord(input: CreateSourceRecordInput): Promis
   );
 
   return mapSourceRecord(result.rows[0]);
+}
+
+export async function insertSourceRecord(params: {
+  source: string;
+  endpoint: string;
+  sourceId: string;
+  instrumentId: number;
+  observedAt: Date;
+  payload: unknown;
+}) {
+  const payload = JSON.stringify(params.payload);
+
+  const payloadHash = crypto.createHash('sha256').update(payload).digest('hex');
+
+  const result = await db.query<{ id: number }>(
+    `
+      INSERT INTO raw.source_records (
+        source,
+        endpoint,
+        source_id,
+        instrument_id,
+        observed_at,
+        payload,
+        payload_hash
+      )
+      VALUES (
+        $1, $2, $3, $4, $5, $6::jsonb, $7
+      )
+      ON CONFLICT (
+        source,
+        endpoint,
+        source_id,
+        observed_at,
+        payload_hash
+      )
+      DO UPDATE SET
+        fetched_at = now()
+      RETURNING id;
+    `,
+    [
+      params.source,
+      params.endpoint,
+      params.sourceId,
+      params.instrumentId,
+      params.observedAt,
+      payload,
+      payloadHash
+    ]
+  );
+
+  return result.rows[0]?.id ?? null;
 }

@@ -1,17 +1,22 @@
-export interface RawDailyPrice {
-  sourceId: string;
-  tradingDate: Date;
+export interface TsetmcRawDailyPrice {
+  insCode: string;
+  dEven: number;
+  hEven: number;
 
-  openPrice?: number | null;
-  highPrice?: number | null;
-  lowPrice?: number | null;
-  closePrice?: number | null;
-  lastPrice?: number | null;
-  previousClose?: number | null;
+  priceChange: number;
+  priceMin: number;
+  priceMax: number;
+  priceYesterday: number;
+  priceFirst: number;
 
-  volume?: number | null;
-  tradeCount?: number | null;
-  tradeValue?: number | null;
+  pClosing: number;
+  pDrCotVal: number;
 
-  raw: unknown;
+  zTotTran: number;
+  qTotTran5J: number;
+  qTotCap: number;
+
+  iClose: boolean;
+  yClose: boolean;
+  last: boolean;
 }
