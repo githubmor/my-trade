@@ -130,13 +130,18 @@ export async function insertSourceRecord(params: {
         payload_hash
       )
       VALUES (
-        $1, $2, $3, $4, $5, $6::jsonb, $7
+        $1,
+        $2,
+        $3,
+        $4,
+        $5,
+        $6::jsonb,
+        $7
       )
       ON CONFLICT (
         source,
         endpoint,
         source_id,
-        observed_at,
         payload_hash
       )
       DO UPDATE SET
