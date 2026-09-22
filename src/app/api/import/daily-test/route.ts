@@ -49,7 +49,7 @@ export async function POST() {
       endpoint: 'ClosingPrice/GetClosingPriceDailyList',
       sourceId: raw.insCode,
       instrumentId: instrument.id,
-      observedAt: normalized.tradingDate,
+      observedAt: new Date(),
       payload: raw
     });
 
