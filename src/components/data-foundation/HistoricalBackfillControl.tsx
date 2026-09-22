@@ -15,8 +15,6 @@ interface ImportRun {
   progress: number;
 }
 
-
-
 async function fetcher<T>(url: string): Promise<T> {
   const response = await fetch(url, {
     cache: 'no-store'
@@ -88,25 +86,53 @@ export default function HistoricalBackfillControl() {
     revalidateOnFocus: true
   });
 
+  const handleReimport = async () => {
+    const confirmed = window.confirm(
+      'آیا مطمئن هستید می‌خواهید سابقه تاریخی تمام Instrumentها دوباره دریافت شود؟ این عملیات ممکن است زمان زیادی طول بکشد.'
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/import/historical/reimport', {
+        method: 'POST'
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error ?? 'Failed to start historical re-import');
+      }
+
+      await mutate();
+    } catch (error) {
+      console.error('[TSETMC] Failed to start historical re-import', error);
+
+      window.alert(error instanceof Error ? error.message : 'خطا در شروع بازدریافت سابقه تاریخی');
+    }
+  };
+
   const run = runs?.[0] ?? null;
 
-async function startOrResume() {
-  const response = await fetch('/api/import/historical/start', {
-    method: 'POST'
-  });
+  async function startOrResume() {
+    const response = await fetch('/api/import/historical/start', {
+      method: 'POST'
+    });
 
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
 
-    throw new Error(body?.error ?? 'Failed to start historical import');
+      throw new Error(body?.error ?? 'Failed to start historical import');
+    }
+
+    const result = await response.json();
+
+    console.log('[TSETMC] Start result:', result);
+
+    await mutate();
   }
-
-  const result = await response.json();
-
-  console.log('[TSETMC] Start result:', result);
-
-  await mutate();
-}
 
   async function control(action: 'pause' | 'stop') {
     if (!run) {
@@ -236,6 +262,14 @@ async function startOrResume() {
                   ▶ شروع Backfill جدید
                 </button>
               )}
+              <button
+                type="button"
+                className="btn btn-outline btn-warning"
+                onClick={handleReimport}
+                disabled={run.status === 'running'}
+              >
+                بازدریافت کل سابقه
+              </button>
             </div>
           </>
         )}
