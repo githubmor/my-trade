@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "worker:historical": "tsx src/workers/tsetmc-historical.worker.ts"
+    "worker:historical": "tsx src/workers/tsetmc-historical.worker.ts",
+    "collector:daily": "tsx src/workers/tsetmc-daily.worker.ts"
   },
   "dependencies": {
     "ag-grid-react": "^36.2.0",

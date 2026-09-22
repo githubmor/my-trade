@@ -16,7 +16,7 @@ import {
 } from '@/lib/raw/import-run-items.repository';
 import { createImportRun, getImportRunStatus, updateImportRun } from '../raw/import-runs.repository';
 
-async function withRetry<T>(operation: () => Promise<T>, attempts = 3): Promise<T> {
+export async function withRetry<T>(operation: () => Promise<T>, attempts = 3): Promise<T> {
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= attempts; attempt++) {

@@ -99,7 +99,7 @@ export interface UpsertDailyPriceInput {
 
 export async function upsertDailyPrice(params: {
   instrumentId: number;
-  tradingDate: Date;
+  tradingDate: string;
 
   openPrice: number | null;
   highPrice: number | null;
@@ -169,4 +169,50 @@ export async function upsertDailyPrice(params: {
   );
 
   return result.rows[0];
+}
+
+export interface InstrumentWithLatestDate {
+  dbInstrumentId: number;
+  sourceId: string;
+  symbol: string | null;
+  lastAvailableDate: string | null;
+}
+
+export async function getInstrumentsWithHistory() {
+  const result = await db.query<InstrumentWithLatestDate>(
+    `
+      SELECT
+        i.id AS "dbInstrumentId",
+        i.source_id AS "sourceId",
+        i.symbol,
+        TO_CHAR(
+  ild.last_available_date,
+  'YYYY-MM-DD'
+) AS "lastAvailableDate"
+      FROM market.instruments i
+      INNER JOIN market.instrument_latest_data ild
+        ON ild.instrument_id = i.id
+      WHERE i.source = 'tsetmc'
+      ORDER BY i.id;
+    `
+  );
+
+  return result.rows;
+}
+
+export async function getDailyPricesAfterDate(instrumentId: number, date: Date) {
+  const result = await db.query<{
+    trading_date: Date;
+  }>(
+    `
+      SELECT trading_date
+      FROM market.daily_prices
+      WHERE instrument_id = $1
+        AND trading_date > $2
+      ORDER BY trading_date;
+    `,
+    [instrumentId, date]
+  );
+
+  return result.rows;
 }

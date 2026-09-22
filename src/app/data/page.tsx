@@ -6,6 +6,7 @@ import HistoricalBackfillControl from '@/components/data-foundation/HistoricalBa
 import InstrumentsTable from '@/components/data-foundation/InstrumentsTable';
 import ImportRunsTable from '@/components/data-foundation/ImportRunsTable';
 import DataFoundationOverview from '@/components/data-foundation/DataFoundationOverview';
+import DailyMarketUpdate from '@/components/data-foundation/DailyMarketUpdate';
 
 type Tab = 'overview' | 'instruments' | 'imports';
 
@@ -21,7 +22,7 @@ export default function DataPage() {
           <p className="mt-1 text-sm text-base-content/60">وضعیت داده‌های بازار ایران</p>
         </header>
         <HistoricalBackfillControl />
-
+        <DailyMarketUpdate />
         <div className="tabs tabs-box">
           <button
             className={`tab ${tab === 'overview' ? 'tab-active' : ''}`}

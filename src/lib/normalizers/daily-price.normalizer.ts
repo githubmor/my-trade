@@ -1,15 +1,13 @@
 import type { TsetmcRawDailyPrice } from '@/lib/raw/raw-daily-price.types';
 
 export interface NormalizedDailyPrice {
-  tradingDate: Date;
-
+  tradingDate: string;
   openPrice: number | null;
   highPrice: number | null;
   lowPrice: number | null;
   closePrice: number | null;
   lastPrice: number | null;
   previousClose: number | null;
-
   volume: number | null;
   tradeCount: number | null;
   tradeValue: number | null;
@@ -32,10 +30,15 @@ function parseTsetmcDate(deven: number): Date {
 
   return new Date(Date.UTC(year, month - 1, day));
 }
+function normalizeTradingDate(value: number | string): string {
+  const text = String(value);
+
+  return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
+}
 
 export function normalizeDailyPrice(raw: TsetmcRawDailyPrice): NormalizedDailyPrice {
   return {
-    tradingDate: parseTsetmcDate(raw.dEven),
+    tradingDate: normalizeTradingDate(raw.dEven),
 
     openPrice: toNumber(raw.priceFirst),
     highPrice: toNumber(raw.priceMax),
