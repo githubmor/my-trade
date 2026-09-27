@@ -6,6 +6,7 @@ import { calculateMovingAverageSignals } from './signals/moving-average';
 import { calculateBollingerSignals } from './signals/bollinger';
 import { calculateTrendSignals } from './signals/trend';
 import { calculateMomentumSignals } from './signals/momentum';
+import { calculateVolumeSignals } from './signals/volume';
 interface DailyIndicatorSignalRow {
   trading_date: Date;
   close_price: number | null;
@@ -39,6 +40,10 @@ interface DailyIndicatorSignalRow {
   mfi_14: number | null;
 
   roc_14: number | null;
+  volume_ratio_5: number | null;
+  volume_ratio_20: number | null;
+  trade_value_change_percent: number | null;
+  obv: number | null;
 }
 
 export async function calculateDailySignals(instrumentId: number): Promise<number> {
@@ -66,7 +71,11 @@ export async function calculateDailySignals(instrumentId: number): Promise<numbe
   di.cci_20,
   di.williams_r_14,
   di.mfi_14,
-  di.roc_14
+  di.roc_14,
+  df.volume_ratio_5,
+df.volume_ratio_20,
+df.trade_value_change_percent,
+di.obv
 FROM market.daily_indicators di
 INNER JOIN market.daily_prices dp
   ON dp.instrument_id = di.instrument_id
@@ -164,6 +173,16 @@ ORDER BY di.trading_date ASC
         row.mfi_14,
         row.roc_14,
         previousRow?.roc_14 ?? null
+      ),
+      ...calculateVolumeSignals(
+        instrumentId,
+        row.trading_date,
+        row.volume_ratio_5,
+        row.volume_ratio_20,
+        row.trade_value_change_percent,
+        row.obv,
+        previousRow?.obv ?? null,
+        index > 1 ? result.rows[index - 2].obv : null
       )
     ];
   });
