@@ -23,17 +23,34 @@ export async function calculateDailyIndicators(instrumentId: number) {
         NULL AS macd_signal_9,
         NULL AS macd_histogram,
 
-        AVG(close_price) OVER (
-          PARTITION BY instrument_id
-          ORDER BY trading_date
-          ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
-        ) AS bollinger_middle_20,
+        bollinger_middle_20,
 
-        NULL AS bollinger_upper_20,
-        NULL AS bollinger_lower_20
+        bollinger_middle_20 + (2 * bollinger_stddev_20)
+          AS bollinger_upper_20,
 
-      FROM market.daily_prices
-      WHERE instrument_id = $1
+        bollinger_middle_20 - (2 * bollinger_stddev_20)
+          AS bollinger_lower_20
+
+      FROM (
+        SELECT
+          instrument_id,
+          trading_date,
+
+          AVG(close_price) OVER (
+            PARTITION BY instrument_id
+            ORDER BY trading_date
+            ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
+          ) AS bollinger_middle_20,
+
+          STDDEV_SAMP(close_price) OVER (
+            PARTITION BY instrument_id
+            ORDER BY trading_date
+            ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
+          ) AS bollinger_stddev_20
+
+        FROM market.daily_prices
+        WHERE instrument_id = $1
+      ) calculated
 
       ON CONFLICT (instrument_id, trading_date)
       DO UPDATE SET
