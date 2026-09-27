@@ -42,7 +42,6 @@ export function calculateParabolicSar(prices: DailyPriceRow[]): {
   if (tradingIndexes.length === 1) {
     const first = tradingIndexes[0];
 
-    const high = Number(first.price.high_price);
     const low = Number(first.price.low_price);
 
     sar[first.index] = low;
@@ -102,6 +101,7 @@ export function calculateParabolicSar(prices: DailyPriceRow[]): {
     const current = tradingIndexes[i];
 
     const high = Number(current.price.high_price);
+
     const low = Number(current.price.low_price);
 
     const previous = tradingIndexes[i - 1];
@@ -168,8 +168,6 @@ export function calculateParabolicSar(prices: DailyPriceRow[]): {
 
     sar[actualIndex] = nextSar;
     trend[actualIndex] = isBullish ? 1 : -1;
-
-    currentSar = nextSar;
   }
 
   return {
