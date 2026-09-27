@@ -16,6 +16,8 @@ export interface DailyIndicator {
   bollingerLower20: number | null;
 
   atr14: number | null;
+  stochasticK14: number | null;
+  stochasticD3: number | null;
 
   createdAt: Date;
   updatedAt: Date;
@@ -37,6 +39,8 @@ interface DailyIndicatorRow {
   bollinger_lower_20: number | null;
 
   atr_14: number | null;
+  stochastic_k_14: number | null;
+  stochastic_d_3: number | null;
 
   created_at: Date;
   updated_at: Date;
@@ -59,6 +63,8 @@ function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
     bollingerLower20: row.bollinger_lower_20,
 
     atr14: row.atr_14,
+    stochasticK14: row.stochastic_k_14,
+    stochasticD3: row.stochastic_d_3,
 
     createdAt: row.created_at,
     updatedAt: row.updated_at
