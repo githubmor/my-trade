@@ -13,25 +13,6 @@ interface DailyPriceRow {
   trade_count: number | null;
 }
 
-interface IndicatorCalculation {
-  tradingDate: Date;
-
-  rsi14: number | null;
-
-  macd1226: number | null;
-  macdSignal9: number | null;
-  macdHistogram: number | null;
-
-  bollingerMiddle20: number | null;
-  bollingerUpper20: number | null;
-  bollingerLower20: number | null;
-
-  atr14: number | null;
-
-  stochasticK14: number | null;
-  stochasticD3: number | null;
-}
-
 function calculateRsi(prices: Array<number | null>, period: number): Array<number | null> {
   const result = Array<number | null>(prices.length).fill(null);
 
@@ -75,7 +56,6 @@ function calculateRsi(prices: Array<number | null>, period: number): Array<numbe
     }
 
     avgGain = (avgGain * (period - 1) + gain) / period;
-
     avgLoss = (avgLoss * (period - 1) + loss) / period;
 
     if (avgLoss === 0) {
@@ -379,6 +359,216 @@ function calculateStochastic(
   };
 }
 
+function calculateAdx(
+  prices: DailyPriceRow[],
+  period: number
+): {
+  adx: Array<number | null>;
+  plusDi: Array<number | null>;
+  minusDi: Array<number | null>;
+} {
+  const adx = Array<number | null>(prices.length).fill(null);
+  const plusDi = Array<number | null>(prices.length).fill(null);
+  const minusDi = Array<number | null>(prices.length).fill(null);
+
+  /**
+   * ADX should be calculated only from actual
+   * trading sessions.
+   *
+   * A row is considered a trading session when
+   * either volume or trade_count is greater than zero.
+   */
+  const tradingIndexes = prices
+    .map((price, index) => ({
+      price,
+      index
+    }))
+    .filter(({ price }) => {
+      const volume = Number(price.volume ?? 0);
+      const tradeCount = Number(price.trade_count ?? 0);
+
+      return volume > 0 || tradeCount > 0;
+    });
+
+  const directionalData: Array<{
+    index: number;
+    trueRange: number;
+    plusDm: number;
+    minusDm: number;
+  }> = [];
+
+  /**
+   * Calculate True Range and Directional Movement
+   * between consecutive trading sessions.
+   */
+  for (let i = 1; i < tradingIndexes.length; i++) {
+    const previous = tradingIndexes[i - 1];
+    const current = tradingIndexes[i];
+
+    const previousHigh = Number(previous.price.high_price);
+
+    const previousLow = Number(previous.price.low_price);
+
+    const previousClose = Number(previous.price.close_price);
+
+    const high = Number(current.price.high_price);
+
+    const low = Number(current.price.low_price);
+
+    const close = Number(current.price.close_price);
+
+    if (
+      !Number.isFinite(previousHigh) ||
+      !Number.isFinite(previousLow) ||
+      !Number.isFinite(previousClose) ||
+      !Number.isFinite(high) ||
+      !Number.isFinite(low) ||
+      !Number.isFinite(close) ||
+      previousHigh <= 0 ||
+      previousLow <= 0 ||
+      previousClose <= 0 ||
+      high <= 0 ||
+      low <= 0 ||
+      close <= 0 ||
+      high < low
+    ) {
+      continue;
+    }
+
+    const upMove = high - previousHigh;
+    const downMove = previousLow - low;
+
+    /**
+     * +DM is positive only when upward movement
+     * is greater than downward movement.
+     */
+    const plusDm = upMove > downMove && upMove > 0 ? upMove : 0;
+
+    /**
+     * -DM is positive only when downward movement
+     * is greater than upward movement.
+     */
+    const minusDm = downMove > upMove && downMove > 0 ? downMove : 0;
+
+    const trueRange = Math.max(high - low, Math.abs(high - previousClose), Math.abs(low - previousClose));
+
+    if (!Number.isFinite(trueRange) || trueRange < 0) {
+      continue;
+    }
+
+    directionalData.push({
+      index: current.index,
+      trueRange,
+      plusDm,
+      minusDm
+    });
+  }
+
+  if (directionalData.length < period) {
+    return {
+      adx,
+      plusDi,
+      minusDi
+    };
+  }
+
+  /**
+   * Wilder initial smoothing.
+   *
+   * The first smoothed values are the sum of
+   * the first 14 TR / +DM / -DM values.
+   */
+  let smoothedTrueRange = directionalData.slice(0, period).reduce((sum, item) => sum + item.trueRange, 0);
+
+  let smoothedPlusDm = directionalData.slice(0, period).reduce((sum, item) => sum + item.plusDm, 0);
+
+  let smoothedMinusDm = directionalData.slice(0, period).reduce((sum, item) => sum + item.minusDm, 0);
+
+  const dxValues: Array<{
+    index: number;
+    value: number;
+  }> = [];
+
+  const calculateDiAndDx = (index: number) => {
+    if (smoothedTrueRange <= 0) {
+      return;
+    }
+
+    const currentPlusDi = (smoothedPlusDm / smoothedTrueRange) * 100;
+
+    const currentMinusDi = (smoothedMinusDm / smoothedTrueRange) * 100;
+
+    plusDi[index] = currentPlusDi;
+    minusDi[index] = currentMinusDi;
+
+    const denominator = currentPlusDi + currentMinusDi;
+
+    if (denominator <= 0) {
+      return;
+    }
+
+    const dx = (Math.abs(currentPlusDi - currentMinusDi) / denominator) * 100;
+
+    if (Number.isFinite(dx)) {
+      dxValues.push({
+        index,
+        value: dx
+      });
+    }
+  };
+
+  /**
+   * First DI / DX value.
+   */
+  calculateDiAndDx(directionalData[period - 1].index);
+
+  /**
+   * Wilder smoothing for subsequent TR / DM values.
+   */
+  for (let i = period; i < directionalData.length; i++) {
+    const current = directionalData[i];
+
+    smoothedTrueRange = smoothedTrueRange - smoothedTrueRange / period + current.trueRange;
+
+    smoothedPlusDm = smoothedPlusDm - smoothedPlusDm / period + current.plusDm;
+
+    smoothedMinusDm = smoothedMinusDm - smoothedMinusDm / period + current.minusDm;
+
+    calculateDiAndDx(current.index);
+  }
+
+  /**
+   * ADX requires an initial average of the
+   * first 14 DX values.
+   */
+  if (dxValues.length < period) {
+    return {
+      adx,
+      plusDi,
+      minusDi
+    };
+  }
+
+  let currentAdx = dxValues.slice(0, period).reduce((sum, item) => sum + item.value, 0) / period;
+
+  adx[dxValues[period - 1].index] = currentAdx;
+
+  /**
+   * Wilder smoothing for ADX.
+   */
+  for (let i = period; i < dxValues.length; i++) {
+    currentAdx = (currentAdx * (period - 1) + dxValues[i].value) / period;
+
+    adx[dxValues[i].index] = currentAdx;
+  }
+
+  return {
+    adx,
+    plusDi,
+    minusDi
+  };
+}
+
 export async function calculateDailyIndicators(instrumentId: number) {
   const pricesResult = await db.query<DailyPriceRow>(
     `
@@ -465,6 +655,13 @@ export async function calculateDailyIndicators(instrumentId: number) {
   const stochastic = calculateStochastic(prices, 14, 3);
 
   /*
+   * ADX 14
+   *
+   * Only actual trading sessions are used.
+   */
+  const adxResult = calculateAdx(prices, 14);
+
+  /*
    * Persist indicators
    */
   const client = await db.connect();
@@ -500,7 +697,11 @@ export async function calculateDailyIndicators(instrumentId: number) {
             atr_14,
 
             stochastic_k_14,
-            stochastic_d_3
+            stochastic_d_3,
+
+            adx_14,
+            plus_di_14,
+            minus_di_14
           )
           VALUES (
             $1, $2,
@@ -513,7 +714,9 @@ export async function calculateDailyIndicators(instrumentId: number) {
 
             $10,
 
-            $11, $12
+            $11, $12,
+
+            $13, $14, $15
           );
         `,
         [
@@ -533,7 +736,11 @@ export async function calculateDailyIndicators(instrumentId: number) {
           atr14[i],
 
           stochastic.k[i],
-          stochastic.d[i]
+          stochastic.d[i],
+
+          adxResult.adx[i],
+          adxResult.plusDi[i],
+          adxResult.minusDi[i]
         ]
       );
     }

@@ -19,6 +19,10 @@ export interface DailyIndicator {
   stochasticK14: number | null;
   stochasticD3: number | null;
 
+  adx14: number | null;
+  plusDi14: number | null;
+  minusDi14: number | null;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,6 +45,10 @@ interface DailyIndicatorRow {
   atr_14: number | null;
   stochastic_k_14: number | null;
   stochastic_d_3: number | null;
+
+  adx_14: number | null;
+  plus_di_14: number | null;
+  minus_di_14: number | null;
 
   created_at: Date;
   updated_at: Date;
@@ -66,6 +74,10 @@ function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
     stochasticK14: row.stochastic_k_14,
     stochasticD3: row.stochastic_d_3,
 
+    adx14: row.adx_14,
+    plusDi14: row.plus_di_14,
+    minusDi14: row.minus_di_14,
+
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
@@ -85,6 +97,10 @@ export async function upsertDailyIndicator(params: {
   bollingerUpper20: number | null;
   bollingerLower20: number | null;
 
+  adx14: number | null;
+  plusDi14: number | null;
+  minusDi14: number | null;
+
   atr14: number | null;
 }): Promise<DailyIndicator> {
   const result = await db.query<DailyIndicatorRow>(
@@ -99,11 +115,14 @@ export async function upsertDailyIndicator(params: {
         bollinger_middle_20,
         bollinger_upper_20,
         bollinger_lower_20,
-        atr_14
+        atr_14,
+        adx_14,
+        plus_di_14,
+        minus_di_14
       )
       VALUES (
         $1, $2, $3, $4, $5,
-        $6, $7, $8, $9, $10
+        $6, $7, $8, $9, $10,$13, $14, $15
       )
       ON CONFLICT (instrument_id, trading_date)
       DO UPDATE SET
@@ -118,6 +137,9 @@ export async function upsertDailyIndicator(params: {
         bollinger_lower_20 =
           EXCLUDED.bollinger_lower_20,
         atr_14 = EXCLUDED.atr_14,
+        adx_14 = EXCLUDED.adx_14,
+        plus_di_14 = EXCLUDED.plus_di_14,
+        minus_di_14 = EXCLUDED.minus_di_14,
         updated_at = now()
       RETURNING *;
     `,
@@ -131,7 +153,10 @@ export async function upsertDailyIndicator(params: {
       params.bollingerMiddle20,
       params.bollingerUpper20,
       params.bollingerLower20,
-      params.atr14
+      params.atr14,
+      params.adx14,
+      params.plusDi14,
+      params.minusDi14
     ]
   );
 
