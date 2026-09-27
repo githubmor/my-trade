@@ -3,6 +3,7 @@ import { deleteDailySignalsForInstrument, insertDailySignals } from './daily-sig
 import { calculateRsiSignals } from './signals/rsi';
 import { calculateMacdSignals } from './signals/macd';
 import { calculateMovingAverageSignals } from './signals/moving-average';
+import { calculateBollingerSignals } from './signals/bollinger';
 
 interface DailyIndicatorSignalRow {
   trading_date: Date;
@@ -12,19 +13,27 @@ interface DailyIndicatorSignalRow {
   close_price: number | null;
   sma_5: number | null;
   sma_20: number | null;
+  low_price: number | null;
+  high_price: number | null;
+  bollinger_lower_20: number | null;
+  bollinger_upper_20: number | null;
 }
 
 export async function calculateDailySignals(instrumentId: number): Promise<number> {
   const result = await db.query<DailyIndicatorSignalRow>(
     `
-   SELECT
+  SELECT
   di.trading_date,
   dp.close_price,
+  dp.low_price,
+  dp.high_price,
   di.rsi_14,
   di.macd_12_26,
   di.macd_signal_9,
   df.sma_5,
-  df.sma_20
+  df.sma_20,
+  di.bollinger_lower_20,
+  di.bollinger_upper_20
 FROM market.daily_indicators di
 INNER JOIN market.daily_prices dp
   ON dp.instrument_id = di.instrument_id
@@ -78,6 +87,27 @@ ORDER BY di.trading_date ASC
               close: previousRow.close_price,
               sma5: previousRow.sma_5,
               sma20: previousRow.sma_20
+            }
+          : null
+      ),
+      ...calculateBollingerSignals(
+        instrumentId,
+        {
+          tradingDate: row.trading_date,
+          low: row.low_price,
+          high: row.high_price,
+          close: row.close_price,
+          lower: row.bollinger_lower_20,
+          upper: row.bollinger_upper_20
+        },
+        previousRow
+          ? {
+              tradingDate: previousRow.trading_date,
+              low: previousRow.low_price,
+              high: previousRow.high_price,
+              close: previousRow.close_price,
+              lower: previousRow.bollinger_lower_20,
+              upper: previousRow.bollinger_upper_20
             }
           : null
       )
