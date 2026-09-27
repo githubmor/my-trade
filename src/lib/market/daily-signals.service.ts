@@ -5,7 +5,7 @@ import { calculateMacdSignals } from './signals/macd';
 import { calculateMovingAverageSignals } from './signals/moving-average';
 import { calculateBollingerSignals } from './signals/bollinger';
 import { calculateTrendSignals } from './signals/trend';
-
+import { calculateMomentumSignals } from './signals/momentum';
 interface DailyIndicatorSignalRow {
   trading_date: Date;
   close_price: number | null;
@@ -29,6 +29,16 @@ interface DailyIndicatorSignalRow {
 
   aroon_up_14: number | null;
   aroon_down_14: number | null;
+  stochastic_k_14: number | null;
+  stochastic_d_3: number | null;
+
+  cci_20: number | null;
+
+  williams_r_14: number | null;
+
+  mfi_14: number | null;
+
+  roc_14: number | null;
 }
 
 export async function calculateDailySignals(instrumentId: number): Promise<number> {
@@ -50,7 +60,13 @@ export async function calculateDailySignals(instrumentId: number): Promise<numbe
   di.plus_di_14,
   di.minus_di_14,
   di.aroon_up_14,
-  di.aroon_down_14
+  di.aroon_down_14,
+  di.stochastic_k_14,
+  di.stochastic_d_3,
+  di.cci_20,
+  di.williams_r_14,
+  di.mfi_14,
+  di.roc_14
 FROM market.daily_indicators di
 INNER JOIN market.daily_prices dp
   ON dp.instrument_id = di.instrument_id
@@ -135,7 +151,20 @@ ORDER BY di.trading_date ASC
         minusDi: row.minus_di_14,
         aroonUp: row.aroon_up_14,
         aroonDown: row.aroon_down_14
-      })
+      }),
+      ...calculateMomentumSignals(
+        instrumentId,
+        row.trading_date,
+        row.stochastic_k_14,
+        row.stochastic_d_3,
+        previousRow?.stochastic_k_14 ?? null,
+        previousRow?.stochastic_d_3 ?? null,
+        row.cci_20,
+        row.williams_r_14,
+        row.mfi_14,
+        row.roc_14,
+        previousRow?.roc_14 ?? null
+      )
     ];
   });
 
