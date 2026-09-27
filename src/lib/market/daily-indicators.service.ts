@@ -1,17 +1,18 @@
 import { db } from '@/lib/db';
 import { DailyPriceRow } from './daily-indicators.types';
-import { calculateRsi } from './indicators/rsi';
-import { calculateMacd } from './indicators/macd';
-import { calculateBollingerBands } from './indicators/bollinger';
-import { calculateAtr } from './indicators/atr';
-import { calculateStochastic } from './indicators/stochastic';
 import { calculateAdx } from './indicators/adx';
-import { calculateCci } from './indicators/cci';
-import { calculateWilliamsR } from './indicators/williams-r';
-import { calculateMfi } from './indicators/mfi';
 import { calculateAroon } from './indicators/aroon';
+import { calculateAtr } from './indicators/atr';
+import { calculateBollingerBands } from './indicators/bollinger';
+import { calculateCci } from './indicators/cci';
+import { calculateIchimoku } from './indicators/ichimoku';
+import { calculateMacd } from './indicators/macd';
+import { calculateMfi } from './indicators/mfi';
 import { calculateObv } from './indicators/obv';
 import { calculateRoc } from './indicators/roc';
+import { calculateRsi } from './indicators/rsi';
+import { calculateStochastic } from './indicators/stochastic';
+import { calculateWilliamsR } from './indicators/williams-r';
 
 export async function calculateDailyIndicators(instrumentId: number) {
   const pricesResult = await db.query<DailyPriceRow>(
@@ -97,6 +98,8 @@ export async function calculateDailyIndicators(instrumentId: number) {
 
   const roc14 = calculateRoc(prices, 14);
 
+  const ichimoku = calculateIchimoku(prices, 9, 26, 52);
+
   /*
    * Persist indicators
    */
@@ -149,7 +152,12 @@ export async function calculateDailyIndicators(instrumentId: number) {
             aroon_down_14,
 
             obv,
-            roc_14
+            roc_14,
+            ichimoku_tenkan_9,
+            ichimoku_kijun_26,
+            ichimoku_senkou_a,
+            ichimoku_senkou_b,
+            ichimoku_chikou_26
           )
           VALUES (
             $1, $2,
@@ -176,7 +184,12 @@ export async function calculateDailyIndicators(instrumentId: number) {
             $20,
 
             $21,
-            $22
+            $22,
+            $23,
+            $24,
+            $25,
+            $26,
+            $27
           );
         `,
         [
@@ -211,7 +224,13 @@ export async function calculateDailyIndicators(instrumentId: number) {
           aroonResult.down[i],
 
           obv[i],
-          roc14[i]
+          roc14[i],
+
+          ichimoku.tenkan[i],
+          ichimoku.kijun[i],
+          ichimoku.senkouA[i],
+          ichimoku.senkouB[i],
+          ichimoku.chikou[i]
         ]
       );
     }

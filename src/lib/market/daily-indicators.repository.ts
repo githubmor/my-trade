@@ -33,6 +33,12 @@ export interface DailyIndicator {
   obv: number | null;
   roc14: number | null;
 
+  ichimokuTenkan9: number | null;
+  ichimokuKijun26: number | null;
+  ichimokuSenkouA: number | null;
+  ichimokuSenkouB: number | null;
+  ichimokuChikou26: number | null;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -69,6 +75,12 @@ interface DailyIndicatorRow {
 
   obv: number | null;
   roc_14: number | null;
+
+  ichimoku_tenkan_9: number | null;
+  ichimoku_kijun_26: number | null;
+  ichimoku_senkou_a: number | null;
+  ichimoku_senkou_b: number | null;
+  ichimoku_chikou_26: number | null;
 
   created_at: Date;
   updated_at: Date;
@@ -109,6 +121,16 @@ function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
     obv: row.obv,
     roc14: row.roc_14,
 
+    ichimokuTenkan9: row.ichimoku_tenkan_9,
+
+    ichimokuKijun26: row.ichimoku_kijun_26,
+
+    ichimokuSenkouA: row.ichimoku_senkou_a,
+
+    ichimokuSenkouB: row.ichimoku_senkou_b,
+
+    ichimokuChikou26: row.ichimoku_chikou_26,
+
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
@@ -144,6 +166,11 @@ export async function upsertDailyIndicator(params: {
   aroonDown14: number | null;
   obv: number | null;
   roc14: number | null;
+  ichimokuTenkan9: number | null;
+  ichimokuKijun26: number | null;
+  ichimokuSenkouA: number | null;
+  ichimokuSenkouB: number | null;
+  ichimokuChikou26: number | null;
 }): Promise<DailyIndicator> {
   const result = await db.query<DailyIndicatorRow>(
     `
@@ -177,7 +204,13 @@ export async function upsertDailyIndicator(params: {
         aroon_down_14,
 
         obv,
-        roc_14
+        roc_14,
+
+        ichimoku_tenkan_9,
+        ichimoku_kijun_26,
+        ichimoku_senkou_a,
+        ichimoku_senkou_b,
+        ichimoku_chikou_26
       )
       VALUES (
         $1, $2,
@@ -199,7 +232,13 @@ export async function upsertDailyIndicator(params: {
         $20,
 
         $21,
-        $22
+        $22,
+
+        $23,
+        $24,
+        $25,
+        $26,
+        $27
       )
       ON CONFLICT (instrument_id, trading_date)
       DO UPDATE SET
@@ -255,6 +294,21 @@ export async function upsertDailyIndicator(params: {
       roc_14 =
         EXCLUDED.roc_14,
 
+      ichimoku_tenkan_9 =
+        EXCLUDED.ichimoku_tenkan_9,
+
+      ichimoku_kijun_26 =
+        EXCLUDED.ichimoku_kijun_26,
+
+      ichimoku_senkou_a =
+        EXCLUDED.ichimoku_senkou_a,
+
+      ichimoku_senkou_b =
+        EXCLUDED.ichimoku_senkou_b,
+
+      ichimoku_chikou_26 =
+        EXCLUDED.ichimoku_chikou_26,
+
       updated_at = now()
       RETURNING *;
     `,
@@ -288,7 +342,13 @@ export async function upsertDailyIndicator(params: {
       params.aroonDown14,
 
       params.obv,
-      params.roc14
+      params.roc14,
+
+      params.ichimokuTenkan9,
+      params.ichimokuKijun26,
+      params.ichimokuSenkouA,
+      params.ichimokuSenkouB,
+      params.ichimokuChikou26
     ]
   );
 
