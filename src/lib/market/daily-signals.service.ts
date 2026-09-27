@@ -10,6 +10,8 @@ import { calculateVolumeSignals } from './signals/volume';
 import { calculateIchimokuSignals } from './signals/ichimoku';
 import { calculateParabolicSarSignals } from './signals/parabolic-sar';
 import { calculatePriceActionSignals } from './signals/price-action';
+import { calculateVolatilitySignals } from './signals/volatility';
+
 interface DailyIndicatorSignalRow {
   trading_date: Date;
   close_price: number | null;
@@ -62,6 +64,19 @@ interface DailyIndicatorSignalRow {
   previous_low_20: number | null;
   previous_high_50: number | null;
   previous_low_50: number | null;
+
+  atr_14: number | null;
+
+  volatility_20: number | null;
+  intraday_range_percent: number | null;
+
+  previous_atr: number | null;
+  previous_atr_20_average: number | null;
+
+  previous_volatility_20: number | null;
+  previous_volatility_20_average: number | null;
+
+  previous_intraday_range_20_average: number | null;
 }
 
 export async function calculateDailySignals(instrumentId: number): Promise<number> {
@@ -91,9 +106,9 @@ export async function calculateDailySignals(instrumentId: number): Promise<numbe
   di.mfi_14,
   di.roc_14,
   df.volume_ratio_5,
-df.volume_ratio_20,
-df.trade_value_change_percent,
-di.obv,
+  df.volume_ratio_20,
+  df.trade_value_change_percent,
+  di.obv,
   di.ichimoku_tenkan_9,
   di.ichimoku_kijun_26,
   di.ichimoku_senkou_a,
@@ -124,7 +139,38 @@ di.obv,
     PARTITION BY di.instrument_id
     ORDER BY di.trading_date
     ROWS BETWEEN 50 PRECEDING AND 1 PRECEDING
-  ) AS previous_low_50
+  ) AS previous_low_50,
+   di.atr_14,
+df.volatility_20,
+df.intraday_range_percent,
+
+LAG(di.atr_14) OVER (
+  PARTITION BY di.instrument_id
+  ORDER BY di.trading_date
+) AS previous_atr,
+
+AVG(di.atr_14) OVER (
+  PARTITION BY di.instrument_id
+  ORDER BY di.trading_date
+  ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+) AS previous_atr_20_average,
+
+LAG(df.volatility_20) OVER (
+  PARTITION BY di.instrument_id
+  ORDER BY di.trading_date
+) AS previous_volatility_20,
+
+AVG(df.volatility_20) OVER (
+  PARTITION BY di.instrument_id
+  ORDER BY di.trading_date
+  ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+) AS previous_volatility_20_average,
+
+AVG(df.intraday_range_percent) OVER (
+  PARTITION BY di.instrument_id
+  ORDER BY di.trading_date
+  ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+) AS previous_intraday_range_20_average
 FROM market.daily_indicators di
 INNER JOIN market.daily_prices dp
   ON dp.instrument_id = di.instrument_id
@@ -144,6 +190,31 @@ ORDER BY di.trading_date ASC
 
   const signals = result.rows.flatMap((row, index) => {
     const previousRow = index > 0 ? result.rows[index - 1] : null;
+
+    const previousVolatilityValue =
+      previousRow?.volatility_20 === null || previousRow?.volatility_20 === undefined
+        ? null
+        : Number(previousRow.volatility_20);
+
+    const previousVolatilityAverage =
+      previousRow?.previous_volatility_20_average === null ||
+      previousRow?.previous_volatility_20_average === undefined
+        ? null
+        : Number(previousRow.previous_volatility_20_average);
+
+    const previousVolatilityHigh =
+      previousVolatilityValue !== null &&
+      previousVolatilityAverage !== null &&
+      Number.isFinite(previousVolatilityValue) &&
+      Number.isFinite(previousVolatilityAverage) &&
+      previousVolatilityValue > previousVolatilityAverage * 1.2;
+
+    const previousVolatilityLow =
+      previousVolatilityValue !== null &&
+      previousVolatilityAverage !== null &&
+      Number.isFinite(previousVolatilityValue) &&
+      Number.isFinite(previousVolatilityAverage) &&
+      previousVolatilityValue < previousVolatilityAverage * 0.8;
 
     return [
       ...calculateRsiSignals(instrumentId, row.trading_date, row.rsi_14),
@@ -263,6 +334,20 @@ ORDER BY di.trading_date ASC
         row.previous_high_50,
         row.previous_low_50,
         row.gap_percent
+      ),
+      ...calculateVolatilitySignals(
+        instrumentId,
+        row.trading_date,
+        row.atr_14,
+        row.previous_atr,
+        row.previous_atr_20_average,
+        row.volatility_20,
+        row.previous_volatility_20,
+        row.previous_volatility_20_average,
+        row.intraday_range_percent,
+        row.previous_intraday_range_20_average,
+        previousVolatilityHigh,
+        previousVolatilityLow
       )
     ];
   });
