@@ -8,6 +8,7 @@ import { calculateStochastic } from './indicators/stochastic';
 import { calculateAdx } from './indicators/adx';
 import { calculateCci } from './indicators/cci';
 import { calculateWilliamsR } from './indicators/williams-r';
+import { calculateMfi } from './indicators/mfi';
 
 export async function calculateDailyIndicators(instrumentId: number) {
   const pricesResult = await db.query<DailyPriceRow>(
@@ -74,7 +75,15 @@ export async function calculateDailyIndicators(instrumentId: number) {
    */
   const cci20 = calculateCci(prices, 20);
 
+  /*
+   * Williams %R 14
+   */
   const williamsR14 = calculateWilliamsR(prices, 14);
+
+  /*
+   * MFI 14
+   */
+  const mfi14 = calculateMfi(prices, 14);
 
   /*
    * Persist indicators
@@ -119,7 +128,10 @@ export async function calculateDailyIndicators(instrumentId: number) {
             minus_di_14,
 
             cci_20,
-            williams_r_14
+
+            williams_r_14,
+
+            mfi_14
           )
           VALUES (
             $1, $2,
@@ -137,7 +149,10 @@ export async function calculateDailyIndicators(instrumentId: number) {
             $13, $14, $15,
 
             $16,
-            $17
+
+            $17,
+
+            $18
           );
         `,
         [
@@ -164,7 +179,10 @@ export async function calculateDailyIndicators(instrumentId: number) {
           adxResult.minusDi[i],
 
           cci20[i],
-          williamsR14[i]
+
+          williamsR14[i],
+
+          mfi14[i]
         ]
       );
     }

@@ -25,6 +25,7 @@ export interface DailyIndicator {
 
   cci20: number | null;
   williamsR14: number | null;
+  mfi14: number | null;
 
   createdAt: Date;
   updatedAt: Date;
@@ -55,6 +56,7 @@ interface DailyIndicatorRow {
 
   cci_20: number | null;
   williams_r_14: number | null;
+  mfi_14: number | null;
 
   created_at: Date;
   updated_at: Date;
@@ -77,6 +79,7 @@ function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
     bollingerLower20: row.bollinger_lower_20,
 
     atr14: row.atr_14,
+
     stochasticK14: row.stochastic_k_14,
     stochasticD3: row.stochastic_d_3,
 
@@ -86,6 +89,7 @@ function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
 
     cci20: row.cci_20,
     williamsR14: row.williams_r_14,
+    mfi14: row.mfi_14,
 
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -116,74 +120,125 @@ export async function upsertDailyIndicator(params: {
 
   cci20: number | null;
   williamsR14: number | null;
+  mfi14: number | null;
 }): Promise<DailyIndicator> {
   const result = await db.query<DailyIndicatorRow>(
     `
       INSERT INTO market.daily_indicators (
         instrument_id,
         trading_date,
+
         rsi_14,
+
         macd_12_26,
         macd_signal_9,
         macd_histogram,
+
         bollinger_middle_20,
         bollinger_upper_20,
         bollinger_lower_20,
+
         atr_14,
+
         stochastic_k_14,
         stochastic_d_3,
+
         adx_14,
         plus_di_14,
         minus_di_14,
+
         cci_20,
-        williams_r_14
+        williams_r_14,
+        mfi_14
       )
       VALUES (
-        $1, $2, $3, $4, $5, $6,
-        $7, $8, $9, $10, $11, $12,
-        $13, $14, $15, $16, $17
+        $1, $2,
+
+        $3,
+
+        $4, $5, $6,
+
+        $7, $8, $9,
+
+        $10,
+
+        $11, $12,
+
+        $13, $14, $15,
+
+        $16, $17, $18
       )
       ON CONFLICT (instrument_id, trading_date)
       DO UPDATE SET
         rsi_14 = EXCLUDED.rsi_14,
-        macd_12_26 = EXCLUDED.macd_12_26,
-        macd_signal_9 = EXCLUDED.macd_signal_9,
-        macd_histogram = EXCLUDED.macd_histogram,
+
+        macd_12_26 =
+          EXCLUDED.macd_12_26,
+        macd_signal_9 =
+          EXCLUDED.macd_signal_9,
+        macd_histogram =
+          EXCLUDED.macd_histogram,
+
         bollinger_middle_20 =
           EXCLUDED.bollinger_middle_20,
         bollinger_upper_20 =
           EXCLUDED.bollinger_upper_20,
         bollinger_lower_20 =
           EXCLUDED.bollinger_lower_20,
-        atr_14 = EXCLUDED.atr_14,
-        stochastic_k_14 = EXCLUDED.stochastic_k_14,
-        stochastic_d_3 = EXCLUDED.stochastic_d_3,
-        adx_14 = EXCLUDED.adx_14,
-        plus_di_14 = EXCLUDED.plus_di_14,
-        minus_di_14 = EXCLUDED.minus_di_14,
-        cci_20 = EXCLUDED.cci_20,
-        williams_r_14 = EXCLUDED.williams_r_14,
+
+        atr_14 =
+          EXCLUDED.atr_14,
+
+        stochastic_k_14 =
+          EXCLUDED.stochastic_k_14,
+        stochastic_d_3 =
+          EXCLUDED.stochastic_d_3,
+
+        adx_14 =
+          EXCLUDED.adx_14,
+        plus_di_14 =
+          EXCLUDED.plus_di_14,
+        minus_di_14 =
+          EXCLUDED.minus_di_14,
+
+        cci_20 =
+          EXCLUDED.cci_20,
+
+        williams_r_14 =
+          EXCLUDED.williams_r_14,
+
+        mfi_14 =
+          EXCLUDED.mfi_14,
+
         updated_at = now()
       RETURNING *;
     `,
     [
       params.instrumentId,
       params.tradingDate,
+
       params.rsi14,
+
       params.macd1226,
       params.macdSignal9,
       params.macdHistogram,
+
       params.bollingerMiddle20,
       params.bollingerUpper20,
       params.bollingerLower20,
+
       params.atr14,
+
       params.stochasticK14,
       params.stochasticD3,
+
       params.adx14,
       params.plusDi14,
       params.minusDi14,
+
       params.cci20,
-      params.williamsR14
+      params.williamsR14,
+      params.mfi14
     ]
   );
 
