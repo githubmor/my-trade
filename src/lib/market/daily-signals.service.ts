@@ -1,16 +1,19 @@
 import { db } from '@/lib/db';
 import { deleteDailySignalsForInstrument, insertDailySignals } from './daily-signals.repository';
-import { calculateRsiSignals } from './signals/rsi';
-import { calculateMacdSignals } from './signals/macd';
-import { calculateMovingAverageSignals } from './signals/moving-average';
 import { calculateBollingerSignals } from './signals/bollinger';
-import { calculateTrendSignals } from './signals/trend';
-import { calculateMomentumSignals } from './signals/momentum';
-import { calculateVolumeSignals } from './signals/volume';
+import { calculateCandlestickSignals } from './signals/candlestick';
+import { calculateDivergenceSignals } from './signals/divergence';
 import { calculateIchimokuSignals } from './signals/ichimoku';
+import { calculateMacdSignals } from './signals/macd';
+import { calculateMomentumSignals } from './signals/momentum';
+import { calculateMovingAverageSignals } from './signals/moving-average';
 import { calculateParabolicSarSignals } from './signals/parabolic-sar';
 import { calculatePriceActionSignals } from './signals/price-action';
+import { calculateRsiSignals } from './signals/rsi';
+import { calculateSupportResistanceSignals } from './signals/support-resistance';
+import { calculateTrendSignals } from './signals/trend';
 import { calculateVolatilitySignals } from './signals/volatility';
+import { calculateVolumeSignals } from './signals/volume';
 
 interface DailyIndicatorSignalRow {
   trading_date: Date;
@@ -77,6 +80,19 @@ interface DailyIndicatorSignalRow {
   previous_volatility_20_average: number | null;
 
   previous_intraday_range_20_average: number | null;
+
+  open_price: number | null;
+
+  macd_histogram: number | null;
+
+  previous_rsi_min_20: number | null;
+  previous_rsi_max_20: number | null;
+
+  previous_macd_histogram_min_20: number | null;
+  previous_macd_histogram_max_20: number | null;
+
+  previous_obv_min_20: number | null;
+  previous_obv_max_20: number | null;
 }
 
 export async function calculateDailySignals(instrumentId: number): Promise<number> {
@@ -84,12 +100,14 @@ export async function calculateDailySignals(instrumentId: number): Promise<numbe
     `
  SELECT
   di.trading_date,
+  dp.open_price,
   dp.close_price,
   dp.low_price,
   dp.high_price,
   di.rsi_14,
   di.macd_12_26,
   di.macd_signal_9,
+  di.macd_histogram,
   df.sma_5,
   df.sma_20,
   di.bollinger_lower_20,
@@ -170,7 +188,49 @@ AVG(df.intraday_range_percent) OVER (
   PARTITION BY di.instrument_id
   ORDER BY di.trading_date
   ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
-) AS previous_intraday_range_20_average
+) AS previous_intraday_range_20_average,
+   AVG(df.intraday_range_percent) OVER (
+    PARTITION BY di.instrument_id
+    ORDER BY di.trading_date
+    ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+  ) AS previous_intraday_range_20_average,
+
+  MIN(di.rsi_14) OVER (
+    PARTITION BY di.instrument_id
+    ORDER BY di.trading_date
+    ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+  ) AS previous_rsi_min_20,
+
+  MAX(di.rsi_14) OVER (
+    PARTITION BY di.instrument_id
+    ORDER BY di.trading_date
+    ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+  ) AS previous_rsi_max_20,
+
+  MIN(di.macd_histogram) OVER (
+    PARTITION BY di.instrument_id
+    ORDER BY di.trading_date
+    ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+  ) AS previous_macd_histogram_min_20,
+
+  MAX(di.macd_histogram) OVER (
+    PARTITION BY di.instrument_id
+    ORDER BY di.trading_date
+    ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+  ) AS previous_macd_histogram_max_20,
+
+  MIN(di.obv) OVER (
+    PARTITION BY di.instrument_id
+    ORDER BY di.trading_date
+    ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+  ) AS previous_obv_min_20,
+
+  MAX(di.obv) OVER (
+    PARTITION BY di.instrument_id
+    ORDER BY di.trading_date
+    ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+  ) AS previous_obv_max_20
+
 FROM market.daily_indicators di
 INNER JOIN market.daily_prices dp
   ON dp.instrument_id = di.instrument_id
@@ -190,6 +250,7 @@ ORDER BY di.trading_date ASC
 
   const signals = result.rows.flatMap((row, index) => {
     const previousRow = index > 0 ? result.rows[index - 1] : null;
+    const previousPreviousRow = index > 1 ? result.rows[index - 2] : null;
 
     const previousVolatilityValue =
       previousRow?.volatility_20 === null || previousRow?.volatility_20 === undefined
@@ -348,6 +409,61 @@ ORDER BY di.trading_date ASC
         row.previous_intraday_range_20_average,
         previousVolatilityHigh,
         previousVolatilityLow
+      ),
+      ...calculateSupportResistanceSignals(
+        instrumentId,
+        row.trading_date,
+        row.close_price,
+        row.low_price,
+        row.high_price,
+        previousRow?.close_price ?? null,
+        row.previous_low_20,
+        row.previous_high_20,
+        previousRow?.previous_low_20 ?? null,
+        previousRow?.previous_high_20 ?? null
+      ),
+      ...calculateCandlestickSignals(
+        instrumentId,
+        row.trading_date,
+        {
+          open: row.open_price,
+          high: row.high_price,
+          low: row.low_price,
+          close: row.close_price
+        },
+        previousRow
+          ? {
+              open: previousRow.open_price,
+              high: previousRow.high_price,
+              low: previousRow.low_price,
+              close: previousRow.close_price
+            }
+          : null,
+        previousPreviousRow
+          ? {
+              open: previousPreviousRow.open_price,
+              high: previousPreviousRow.high_price,
+              low: previousPreviousRow.low_price,
+              close: previousPreviousRow.close_price
+            }
+          : null
+      ),
+      ...calculateDivergenceSignals(
+        instrumentId,
+        row.trading_date,
+        row.low_price,
+        row.high_price,
+        row.rsi_14,
+        row.previous_rsi_min_20,
+        row.previous_rsi_max_20,
+        row.macd_histogram,
+        row.previous_macd_histogram_min_20,
+        row.previous_macd_histogram_max_20,
+        row.obv,
+        row.previous_obv_min_20,
+        row.previous_obv_max_20,
+        row.previous_low_20,
+        row.previous_high_20
       )
     ];
   });
