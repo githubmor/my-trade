@@ -23,6 +23,8 @@ export interface DailyIndicator {
   plusDi14: number | null;
   minusDi14: number | null;
 
+  cci20: number | null;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -49,6 +51,8 @@ interface DailyIndicatorRow {
   adx_14: number | null;
   plus_di_14: number | null;
   minus_di_14: number | null;
+
+  cci_20: number | null;
 
   created_at: Date;
   updated_at: Date;
@@ -78,6 +82,8 @@ function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
     plusDi14: row.plus_di_14,
     minusDi14: row.minus_di_14,
 
+    cci20: row.cci_20,
+
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
@@ -97,11 +103,15 @@ export async function upsertDailyIndicator(params: {
   bollingerUpper20: number | null;
   bollingerLower20: number | null;
 
+  atr14: number | null;
+  stochasticK14: number | null;
+  stochasticD3: number | null;
+
   adx14: number | null;
   plusDi14: number | null;
   minusDi14: number | null;
 
-  atr14: number | null;
+  cci20: number | null;
 }): Promise<DailyIndicator> {
   const result = await db.query<DailyIndicatorRow>(
     `
@@ -116,13 +126,17 @@ export async function upsertDailyIndicator(params: {
         bollinger_upper_20,
         bollinger_lower_20,
         atr_14,
+        stochastic_k_14,
+        stochastic_d_3,
         adx_14,
         plus_di_14,
-        minus_di_14
+        minus_di_14,
+        cci_20
       )
       VALUES (
-        $1, $2, $3, $4, $5,
-        $6, $7, $8, $9, $10,$13, $14, $15
+        $1, $2, $3, $4, $5, $6,
+        $7, $8, $9, $10, $11, $12,
+        $13, $14, $15, $16
       )
       ON CONFLICT (instrument_id, trading_date)
       DO UPDATE SET
@@ -137,9 +151,12 @@ export async function upsertDailyIndicator(params: {
         bollinger_lower_20 =
           EXCLUDED.bollinger_lower_20,
         atr_14 = EXCLUDED.atr_14,
+        stochastic_k_14 = EXCLUDED.stochastic_k_14,
+        stochastic_d_3 = EXCLUDED.stochastic_d_3,
         adx_14 = EXCLUDED.adx_14,
         plus_di_14 = EXCLUDED.plus_di_14,
         minus_di_14 = EXCLUDED.minus_di_14,
+        cci_20 = EXCLUDED.cci_20,
         updated_at = now()
       RETURNING *;
     `,
@@ -154,9 +171,12 @@ export async function upsertDailyIndicator(params: {
       params.bollingerUpper20,
       params.bollingerLower20,
       params.atr14,
+      params.stochasticK14,
+      params.stochasticD3,
       params.adx14,
       params.plusDi14,
-      params.minusDi14
+      params.minusDi14,
+      params.cci20
     ]
   );
 
