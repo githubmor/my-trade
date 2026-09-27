@@ -1,0 +1,118 @@
+import { db } from '@/lib/db';
+
+export interface DailyIndicator {
+  id: number;
+  instrumentId: number;
+  tradingDate: Date;
+
+  rsi14: number | null;
+
+  macd1226: number | null;
+  macdSignal9: number | null;
+  macdHistogram: number | null;
+
+  bollingerMiddle20: number | null;
+  bollingerUpper20: number | null;
+  bollingerLower20: number | null;
+
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface DailyIndicatorRow {
+  id: number;
+  instrument_id: number;
+  trading_date: Date;
+
+  rsi_14: number | null;
+
+  macd_12_26: number | null;
+  macd_signal_9: number | null;
+  macd_histogram: number | null;
+
+  bollinger_middle_20: number | null;
+  bollinger_upper_20: number | null;
+  bollinger_lower_20: number | null;
+
+  created_at: Date;
+  updated_at: Date;
+}
+
+function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
+  return {
+    id: row.id,
+    instrumentId: row.instrument_id,
+    tradingDate: row.trading_date,
+
+    rsi14: row.rsi_14,
+
+    macd1226: row.macd_12_26,
+    macdSignal9: row.macd_signal_9,
+    macdHistogram: row.macd_histogram,
+
+    bollingerMiddle20: row.bollinger_middle_20,
+    bollingerUpper20: row.bollinger_upper_20,
+    bollingerLower20: row.bollinger_lower_20,
+
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+export async function upsertDailyIndicator(params: {
+  instrumentId: number;
+  tradingDate: Date;
+
+  rsi14: number | null;
+
+  macd1226: number | null;
+  macdSignal9: number | null;
+  macdHistogram: number | null;
+
+  bollingerMiddle20: number | null;
+  bollingerUpper20: number | null;
+  bollingerLower20: number | null;
+}): Promise<DailyIndicator> {
+  const result = await db.query<DailyIndicatorRow>(
+    `
+      INSERT INTO market.daily_indicators (
+        instrument_id,
+        trading_date,
+        rsi_14,
+        macd_12_26,
+        macd_signal_9,
+        macd_histogram,
+        bollinger_middle_20,
+        bollinger_upper_20,
+        bollinger_lower_20
+      )
+      VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9
+      )
+      ON CONFLICT (instrument_id, trading_date)
+      DO UPDATE SET
+        rsi_14 = EXCLUDED.rsi_14,
+        macd_12_26 = EXCLUDED.macd_12_26,
+        macd_signal_9 = EXCLUDED.macd_signal_9,
+        macd_histogram = EXCLUDED.macd_histogram,
+        bollinger_middle_20 = EXCLUDED.bollinger_middle_20,
+        bollinger_upper_20 = EXCLUDED.bollinger_upper_20,
+        bollinger_lower_20 = EXCLUDED.bollinger_lower_20,
+        updated_at = now()
+      RETURNING *;
+    `,
+    [
+      params.instrumentId,
+      params.tradingDate,
+      params.rsi14,
+      params.macd1226,
+      params.macdSignal9,
+      params.macdHistogram,
+      params.bollingerMiddle20,
+      params.bollingerUpper20,
+      params.bollingerLower20
+    ]
+  );
+
+  return mapDailyIndicator(result.rows[0]);
+}
