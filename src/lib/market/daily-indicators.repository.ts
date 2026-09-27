@@ -15,6 +15,8 @@ export interface DailyIndicator {
   bollingerUpper20: number | null;
   bollingerLower20: number | null;
 
+  atr14: number | null;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -33,6 +35,8 @@ interface DailyIndicatorRow {
   bollinger_middle_20: number | null;
   bollinger_upper_20: number | null;
   bollinger_lower_20: number | null;
+
+  atr_14: number | null;
 
   created_at: Date;
   updated_at: Date;
@@ -54,6 +58,8 @@ function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
     bollingerUpper20: row.bollinger_upper_20,
     bollingerLower20: row.bollinger_lower_20,
 
+    atr14: row.atr_14,
+
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
@@ -72,6 +78,8 @@ export async function upsertDailyIndicator(params: {
   bollingerMiddle20: number | null;
   bollingerUpper20: number | null;
   bollingerLower20: number | null;
+
+  atr14: number | null;
 }): Promise<DailyIndicator> {
   const result = await db.query<DailyIndicatorRow>(
     `
@@ -84,10 +92,12 @@ export async function upsertDailyIndicator(params: {
         macd_histogram,
         bollinger_middle_20,
         bollinger_upper_20,
-        bollinger_lower_20
+        bollinger_lower_20,
+        atr_14
       )
       VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9
+        $1, $2, $3, $4, $5,
+        $6, $7, $8, $9, $10
       )
       ON CONFLICT (instrument_id, trading_date)
       DO UPDATE SET
@@ -95,9 +105,13 @@ export async function upsertDailyIndicator(params: {
         macd_12_26 = EXCLUDED.macd_12_26,
         macd_signal_9 = EXCLUDED.macd_signal_9,
         macd_histogram = EXCLUDED.macd_histogram,
-        bollinger_middle_20 = EXCLUDED.bollinger_middle_20,
-        bollinger_upper_20 = EXCLUDED.bollinger_upper_20,
-        bollinger_lower_20 = EXCLUDED.bollinger_lower_20,
+        bollinger_middle_20 =
+          EXCLUDED.bollinger_middle_20,
+        bollinger_upper_20 =
+          EXCLUDED.bollinger_upper_20,
+        bollinger_lower_20 =
+          EXCLUDED.bollinger_lower_20,
+        atr_14 = EXCLUDED.atr_14,
         updated_at = now()
       RETURNING *;
     `,
@@ -110,7 +124,8 @@ export async function upsertDailyIndicator(params: {
       params.macdHistogram,
       params.bollingerMiddle20,
       params.bollingerUpper20,
-      params.bollingerLower20
+      params.bollingerLower20,
+      params.atr14
     ]
   );
 
