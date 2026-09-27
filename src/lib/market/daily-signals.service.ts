@@ -2,25 +2,38 @@ import { db } from '@/lib/db';
 import { deleteDailySignalsForInstrument, insertDailySignals } from './daily-signals.repository';
 import { calculateRsiSignals } from './signals/rsi';
 import { calculateMacdSignals } from './signals/macd';
+import { calculateMovingAverageSignals } from './signals/moving-average';
 
 interface DailyIndicatorSignalRow {
   trading_date: Date;
   rsi_14: number | null;
   macd_12_26: number | null;
   macd_signal_9: number | null;
+  close_price: number | null;
+  sma_5: number | null;
+  sma_20: number | null;
 }
 
 export async function calculateDailySignals(instrumentId: number): Promise<number> {
   const result = await db.query<DailyIndicatorSignalRow>(
     `
-    SELECT
-      trading_date,
-      rsi_14,
-      macd_12_26,
-      macd_signal_9
-    FROM market.daily_indicators
-    WHERE instrument_id = $1
-    ORDER BY trading_date ASC
+   SELECT
+  di.trading_date,
+  dp.close_price,
+  di.rsi_14,
+  di.macd_12_26,
+  di.macd_signal_9,
+  df.sma_5,
+  df.sma_20
+FROM market.daily_indicators di
+INNER JOIN market.daily_prices dp
+  ON dp.instrument_id = di.instrument_id
+ AND dp.trading_date = di.trading_date
+INNER JOIN market.daily_features df
+  ON df.instrument_id = di.instrument_id
+ AND df.trading_date = di.trading_date
+WHERE di.instrument_id = $1
+ORDER BY di.trading_date ASC
   `,
     [instrumentId]
   );
@@ -47,6 +60,24 @@ export async function calculateDailySignals(instrumentId: number): Promise<numbe
               tradingDate: previousRow.trading_date,
               macd: previousRow.macd_12_26,
               signal: previousRow.macd_signal_9
+            }
+          : null
+      ),
+
+      ...calculateMovingAverageSignals(
+        instrumentId,
+        {
+          tradingDate: row.trading_date,
+          close: row.close_price,
+          sma5: row.sma_5,
+          sma20: row.sma_20
+        },
+        previousRow
+          ? {
+              tradingDate: previousRow.trading_date,
+              close: previousRow.close_price,
+              sma5: previousRow.sma_5,
+              sma20: previousRow.sma_20
             }
           : null
       )
