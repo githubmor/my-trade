@@ -24,6 +24,7 @@ export interface DailyIndicator {
   minusDi14: number | null;
 
   cci20: number | null;
+  williamsR14: number | null;
 
   createdAt: Date;
   updatedAt: Date;
@@ -53,6 +54,7 @@ interface DailyIndicatorRow {
   minus_di_14: number | null;
 
   cci_20: number | null;
+  williams_r_14: number | null;
 
   created_at: Date;
   updated_at: Date;
@@ -83,6 +85,7 @@ function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
     minusDi14: row.minus_di_14,
 
     cci20: row.cci_20,
+    williamsR14: row.williams_r_14,
 
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -112,6 +115,7 @@ export async function upsertDailyIndicator(params: {
   minusDi14: number | null;
 
   cci20: number | null;
+  williamsR14: number | null;
 }): Promise<DailyIndicator> {
   const result = await db.query<DailyIndicatorRow>(
     `
@@ -131,12 +135,13 @@ export async function upsertDailyIndicator(params: {
         adx_14,
         plus_di_14,
         minus_di_14,
-        cci_20
+        cci_20,
+        williams_r_14
       )
       VALUES (
         $1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10, $11, $12,
-        $13, $14, $15, $16
+        $13, $14, $15, $16, $17
       )
       ON CONFLICT (instrument_id, trading_date)
       DO UPDATE SET
@@ -157,6 +162,7 @@ export async function upsertDailyIndicator(params: {
         plus_di_14 = EXCLUDED.plus_di_14,
         minus_di_14 = EXCLUDED.minus_di_14,
         cci_20 = EXCLUDED.cci_20,
+        williams_r_14 = EXCLUDED.williams_r_14,
         updated_at = now()
       RETURNING *;
     `,
@@ -176,7 +182,8 @@ export async function upsertDailyIndicator(params: {
       params.adx14,
       params.plusDi14,
       params.minusDi14,
-      params.cci20
+      params.cci20,
+      params.williamsR14
     ]
   );
 
