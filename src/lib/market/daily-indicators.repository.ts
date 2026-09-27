@@ -30,6 +30,9 @@ export interface DailyIndicator {
   aroonUp14: number | null;
   aroonDown14: number | null;
 
+  obv: number | null;
+  roc14: number | null;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -63,6 +66,9 @@ interface DailyIndicatorRow {
 
   aroon_up_14: number | null;
   aroon_down_14: number | null;
+
+  obv: number | null;
+  roc_14: number | null;
 
   created_at: Date;
   updated_at: Date;
@@ -100,6 +106,9 @@ function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
     aroonUp14: row.aroon_up_14,
     aroonDown14: row.aroon_down_14,
 
+    obv: row.obv,
+    roc14: row.roc_14,
+
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
@@ -133,6 +142,8 @@ export async function upsertDailyIndicator(params: {
 
   aroonUp14: number | null;
   aroonDown14: number | null;
+  obv: number | null;
+  roc14: number | null;
 }): Promise<DailyIndicator> {
   const result = await db.query<DailyIndicatorRow>(
     `
@@ -163,7 +174,10 @@ export async function upsertDailyIndicator(params: {
         williams_r_14,
         mfi_14,
         aroon_up_14,
-        aroon_down_14
+        aroon_down_14,
+
+        obv,
+        roc_14
       )
       VALUES (
         $1, $2,
@@ -182,7 +196,10 @@ export async function upsertDailyIndicator(params: {
 
         $16, $17, $18,
         $19,
-        $20
+        $20,
+
+        $21,
+        $22
       )
       ON CONFLICT (instrument_id, trading_date)
       DO UPDATE SET
@@ -232,6 +249,12 @@ export async function upsertDailyIndicator(params: {
       aroon_down_14 =
         EXCLUDED.aroon_down_14,
 
+      obv =
+        EXCLUDED.obv,
+
+      roc_14 =
+        EXCLUDED.roc_14,
+
       updated_at = now()
       RETURNING *;
     `,
@@ -262,7 +285,10 @@ export async function upsertDailyIndicator(params: {
       params.williamsR14,
       params.mfi14,
       params.aroonUp14,
-      params.aroonDown14
+      params.aroonDown14,
+
+      params.obv,
+      params.roc14
     ]
   );
 
