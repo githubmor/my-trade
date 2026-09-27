@@ -1,18 +1,19 @@
 import { db } from '@/lib/db';
 import { DailyPriceRow } from './daily-indicators.types';
-import { calculateAdx } from './indicators/adx';
-import { calculateAroon } from './indicators/aroon';
-import { calculateAtr } from './indicators/atr';
-import { calculateBollingerBands } from './indicators/bollinger';
-import { calculateCci } from './indicators/cci';
-import { calculateIchimoku } from './indicators/ichimoku';
+import { calculateRsi } from './indicators/rsi';
 import { calculateMacd } from './indicators/macd';
+import { calculateBollingerBands } from './indicators/bollinger';
+import { calculateAtr } from './indicators/atr';
+import { calculateStochastic } from './indicators/stochastic';
+import { calculateAdx } from './indicators/adx';
+import { calculateCci } from './indicators/cci';
+import { calculateWilliamsR } from './indicators/williams-r';
 import { calculateMfi } from './indicators/mfi';
+import { calculateAroon } from './indicators/aroon';
 import { calculateObv } from './indicators/obv';
 import { calculateRoc } from './indicators/roc';
-import { calculateRsi } from './indicators/rsi';
-import { calculateStochastic } from './indicators/stochastic';
-import { calculateWilliamsR } from './indicators/williams-r';
+import { calculateIchimoku } from './indicators/ichimoku';
+import { calculateParabolicSar } from './indicators/parabolic-sar';
 
 export async function calculateDailyIndicators(instrumentId: number) {
   const pricesResult = await db.query<DailyPriceRow>(
@@ -44,54 +45,24 @@ export async function calculateDailyIndicators(instrumentId: number) {
 
   const closePrices = prices.map((price) => (price.close_price === null ? null : Number(price.close_price)));
 
-  /*
-   * RSI 14
-   */
   const rsi14 = calculateRsi(closePrices, 14);
 
-  /*
-   * MACD 12 / 26 / 9
-   */
   const macdResult = calculateMacd(closePrices, 12, 26, 9);
 
-  /*
-   * Bollinger Bands 20
-   */
   const bollinger = calculateBollingerBands(closePrices, 20);
 
-  /*
-   * ATR 14
-   */
   const atr14 = calculateAtr(prices, 14);
 
-  /*
-   * Stochastic 14 / 3
-   */
   const stochastic = calculateStochastic(prices, 14, 3);
 
-  /*
-   * ADX 14
-   */
   const adxResult = calculateAdx(prices, 14);
 
-  /*
-   * CCI 20
-   */
   const cci20 = calculateCci(prices, 20);
 
-  /*
-   * Williams %R 14
-   */
   const williamsR14 = calculateWilliamsR(prices, 14);
 
-  /*
-   * MFI 14
-   */
   const mfi14 = calculateMfi(prices, 14);
 
-  /*
-   * Aroon 14
-   */
   const aroonResult = calculateAroon(prices, 14);
 
   const obv = calculateObv(prices);
@@ -100,9 +71,8 @@ export async function calculateDailyIndicators(instrumentId: number) {
 
   const ichimoku = calculateIchimoku(prices, 9, 26, 52);
 
-  /*
-   * Persist indicators
-   */
+  const parabolicSar = calculateParabolicSar(prices);
+
   const client = await db.connect();
 
   try {
@@ -153,11 +123,15 @@ export async function calculateDailyIndicators(instrumentId: number) {
 
             obv,
             roc_14,
+
             ichimoku_tenkan_9,
             ichimoku_kijun_26,
             ichimoku_senkou_a,
             ichimoku_senkou_b,
-            ichimoku_chikou_26
+            ichimoku_chikou_26,
+
+            parabolic_sar,
+            parabolic_sar_trend
           )
           VALUES (
             $1, $2,
@@ -180,16 +154,13 @@ export async function calculateDailyIndicators(instrumentId: number) {
 
             $18,
 
-            $19,
-            $20,
+            $19, $20,
 
-            $21,
-            $22,
-            $23,
-            $24,
-            $25,
-            $26,
-            $27
+            $21, $22,
+
+            $23, $24, $25, $26, $27,
+
+            $28, $29
           );
         `,
         [
@@ -220,6 +191,7 @@ export async function calculateDailyIndicators(instrumentId: number) {
           williamsR14[i],
 
           mfi14[i],
+
           aroonResult.up[i],
           aroonResult.down[i],
 
@@ -230,7 +202,10 @@ export async function calculateDailyIndicators(instrumentId: number) {
           ichimoku.kijun[i],
           ichimoku.senkouA[i],
           ichimoku.senkouB[i],
-          ichimoku.chikou[i]
+          ichimoku.chikou[i],
+
+          parabolicSar.sar[i],
+          parabolicSar.trend[i]
         ]
       );
     }

@@ -39,6 +39,9 @@ export interface DailyIndicator {
   ichimokuSenkouB: number | null;
   ichimokuChikou26: number | null;
 
+  parabolicSar: number | null;
+  parabolicSarTrend: number | null;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -81,6 +84,9 @@ interface DailyIndicatorRow {
   ichimoku_senkou_a: number | null;
   ichimoku_senkou_b: number | null;
   ichimoku_chikou_26: number | null;
+
+  parabolic_sar: number | null;
+  parabolic_sar_trend: number | null;
 
   created_at: Date;
   updated_at: Date;
@@ -131,6 +137,9 @@ function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
 
     ichimokuChikou26: row.ichimoku_chikou_26,
 
+    parabolicSar: row.parabolic_sar,
+    parabolicSarTrend: row.parabolic_sar_trend,
+
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
@@ -171,6 +180,8 @@ export async function upsertDailyIndicator(params: {
   ichimokuSenkouA: number | null;
   ichimokuSenkouB: number | null;
   ichimokuChikou26: number | null;
+  parabolicSar: number | null;
+  parabolicSarTrend: number | null;
 }): Promise<DailyIndicator> {
   const result = await db.query<DailyIndicatorRow>(
     `
@@ -210,7 +221,10 @@ export async function upsertDailyIndicator(params: {
         ichimoku_kijun_26,
         ichimoku_senkou_a,
         ichimoku_senkou_b,
-        ichimoku_chikou_26
+        ichimoku_chikou_26,
+
+        parabolic_sar,
+        parabolic_sar_trend
       )
       VALUES (
         $1, $2,
@@ -238,7 +252,10 @@ export async function upsertDailyIndicator(params: {
         $24,
         $25,
         $26,
-        $27
+        $27,
+
+        $28,
+        $29
       )
       ON CONFLICT (instrument_id, trading_date)
       DO UPDATE SET
@@ -309,6 +326,12 @@ export async function upsertDailyIndicator(params: {
       ichimoku_chikou_26 =
         EXCLUDED.ichimoku_chikou_26,
 
+        parabolic_sar =
+  EXCLUDED.parabolic_sar,
+
+parabolic_sar_trend =
+  EXCLUDED.parabolic_sar_trend,
+
       updated_at = now()
       RETURNING *;
     `,
@@ -348,7 +371,10 @@ export async function upsertDailyIndicator(params: {
       params.ichimokuKijun26,
       params.ichimokuSenkouA,
       params.ichimokuSenkouB,
-      params.ichimokuChikou26
+      params.ichimokuChikou26,
+
+      params.parabolicSar,
+      params.parabolicSarTrend
     ]
   );
 
