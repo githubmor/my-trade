@@ -4,25 +4,37 @@ import { calculateRsiSignals } from './signals/rsi';
 import { calculateMacdSignals } from './signals/macd';
 import { calculateMovingAverageSignals } from './signals/moving-average';
 import { calculateBollingerSignals } from './signals/bollinger';
+import { calculateTrendSignals } from './signals/trend';
 
 interface DailyIndicatorSignalRow {
   trading_date: Date;
-  rsi_14: number | null;
-  macd_12_26: number | null;
-  macd_signal_9: number | null;
   close_price: number | null;
-  sma_5: number | null;
-  sma_20: number | null;
   low_price: number | null;
   high_price: number | null;
+
+  rsi_14: number | null;
+
+  macd_12_26: number | null;
+  macd_signal_9: number | null;
+
+  sma_5: number | null;
+  sma_20: number | null;
+
   bollinger_lower_20: number | null;
   bollinger_upper_20: number | null;
+
+  adx_14: number | null;
+  plus_di_14: number | null;
+  minus_di_14: number | null;
+
+  aroon_up_14: number | null;
+  aroon_down_14: number | null;
 }
 
 export async function calculateDailySignals(instrumentId: number): Promise<number> {
   const result = await db.query<DailyIndicatorSignalRow>(
     `
-  SELECT
+ SELECT
   di.trading_date,
   dp.close_price,
   dp.low_price,
@@ -33,7 +45,12 @@ export async function calculateDailySignals(instrumentId: number): Promise<numbe
   df.sma_5,
   df.sma_20,
   di.bollinger_lower_20,
-  di.bollinger_upper_20
+  di.bollinger_upper_20,
+  di.adx_14,
+  di.plus_di_14,
+  di.minus_di_14,
+  di.aroon_up_14,
+  di.aroon_down_14
 FROM market.daily_indicators di
 INNER JOIN market.daily_prices dp
   ON dp.instrument_id = di.instrument_id
@@ -110,7 +127,15 @@ ORDER BY di.trading_date ASC
               upper: previousRow.bollinger_upper_20
             }
           : null
-      )
+      ),
+      ...calculateTrendSignals(instrumentId, {
+        tradingDate: row.trading_date,
+        adx: row.adx_14,
+        plusDi: row.plus_di_14,
+        minusDi: row.minus_di_14,
+        aroonUp: row.aroon_up_14,
+        aroonDown: row.aroon_down_14
+      })
     ];
   });
 
