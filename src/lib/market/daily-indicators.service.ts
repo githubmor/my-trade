@@ -9,6 +9,7 @@ import { calculateAdx } from './indicators/adx';
 import { calculateCci } from './indicators/cci';
 import { calculateWilliamsR } from './indicators/williams-r';
 import { calculateMfi } from './indicators/mfi';
+import { calculateAroon } from './indicators/aroon';
 
 export async function calculateDailyIndicators(instrumentId: number) {
   const pricesResult = await db.query<DailyPriceRow>(
@@ -86,6 +87,11 @@ export async function calculateDailyIndicators(instrumentId: number) {
   const mfi14 = calculateMfi(prices, 14);
 
   /*
+   * Aroon 14
+   */
+  const aroonResult = calculateAroon(prices, 14);
+
+  /*
    * Persist indicators
    */
   const client = await db.connect();
@@ -131,7 +137,10 @@ export async function calculateDailyIndicators(instrumentId: number) {
 
             williams_r_14,
 
-            mfi_14
+            mfi_14,
+
+            aroon_up_14,
+            aroon_down_14
           )
           VALUES (
             $1, $2,
@@ -152,7 +161,9 @@ export async function calculateDailyIndicators(instrumentId: number) {
 
             $17,
 
-            $18
+            $18,
+
+            $19, $20
           );
         `,
         [
@@ -182,7 +193,9 @@ export async function calculateDailyIndicators(instrumentId: number) {
 
           williamsR14[i],
 
-          mfi14[i]
+          mfi14[i],
+          aroonResult.up[i],
+          aroonResult.down[i]
         ]
       );
     }

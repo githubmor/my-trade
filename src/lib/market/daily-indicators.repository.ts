@@ -27,6 +27,9 @@ export interface DailyIndicator {
   williamsR14: number | null;
   mfi14: number | null;
 
+  aroonUp14: number | null;
+  aroonDown14: number | null;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -57,6 +60,9 @@ interface DailyIndicatorRow {
   cci_20: number | null;
   williams_r_14: number | null;
   mfi_14: number | null;
+
+  aroon_up_14: number | null;
+  aroon_down_14: number | null;
 
   created_at: Date;
   updated_at: Date;
@@ -91,6 +97,9 @@ function mapDailyIndicator(row: DailyIndicatorRow): DailyIndicator {
     williamsR14: row.williams_r_14,
     mfi14: row.mfi_14,
 
+    aroonUp14: row.aroon_up_14,
+    aroonDown14: row.aroon_down_14,
+
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
@@ -121,6 +130,9 @@ export async function upsertDailyIndicator(params: {
   cci20: number | null;
   williamsR14: number | null;
   mfi14: number | null;
+
+  aroonUp14: number | null;
+  aroonDown14: number | null;
 }): Promise<DailyIndicator> {
   const result = await db.query<DailyIndicatorRow>(
     `
@@ -149,7 +161,9 @@ export async function upsertDailyIndicator(params: {
 
         cci_20,
         williams_r_14,
-        mfi_14
+        mfi_14,
+        aroon_up_14,
+        aroon_down_14
       )
       VALUES (
         $1, $2,
@@ -166,7 +180,9 @@ export async function upsertDailyIndicator(params: {
 
         $13, $14, $15,
 
-        $16, $17, $18
+        $16, $17, $18,
+        $19,
+        $20
       )
       ON CONFLICT (instrument_id, trading_date)
       DO UPDATE SET
@@ -207,10 +223,16 @@ export async function upsertDailyIndicator(params: {
         williams_r_14 =
           EXCLUDED.williams_r_14,
 
-        mfi_14 =
-          EXCLUDED.mfi_14,
+       mfi_14 =
+        EXCLUDED.mfi_14,
 
-        updated_at = now()
+      aroon_up_14 =
+        EXCLUDED.aroon_up_14,
+
+      aroon_down_14 =
+        EXCLUDED.aroon_down_14,
+
+      updated_at = now()
       RETURNING *;
     `,
     [
@@ -238,7 +260,9 @@ export async function upsertDailyIndicator(params: {
 
       params.cci20,
       params.williamsR14,
-      params.mfi14
+      params.mfi14,
+      params.aroonUp14,
+      params.aroonDown14
     ]
   );
 
