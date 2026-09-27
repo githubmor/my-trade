@@ -7,6 +7,9 @@ import { calculateBollingerSignals } from './signals/bollinger';
 import { calculateTrendSignals } from './signals/trend';
 import { calculateMomentumSignals } from './signals/momentum';
 import { calculateVolumeSignals } from './signals/volume';
+import { calculateIchimokuSignals } from './signals/ichimoku';
+import { calculateParabolicSarSignals } from './signals/parabolic-sar';
+import { calculatePriceActionSignals } from './signals/price-action';
 interface DailyIndicatorSignalRow {
   trading_date: Date;
   close_price: number | null;
@@ -44,6 +47,21 @@ interface DailyIndicatorSignalRow {
   volume_ratio_20: number | null;
   trade_value_change_percent: number | null;
   obv: number | null;
+
+  ichimoku_tenkan_9: number | null;
+  ichimoku_kijun_26: number | null;
+  ichimoku_senkou_a: number | null;
+  ichimoku_senkou_b: number | null;
+
+  parabolic_sar: number | null;
+  parabolic_sar_trend: number | null;
+
+  gap_percent: number | null;
+
+  previous_high_20: number | null;
+  previous_low_20: number | null;
+  previous_high_50: number | null;
+  previous_low_50: number | null;
 }
 
 export async function calculateDailySignals(instrumentId: number): Promise<number> {
@@ -75,7 +93,38 @@ export async function calculateDailySignals(instrumentId: number): Promise<numbe
   df.volume_ratio_5,
 df.volume_ratio_20,
 df.trade_value_change_percent,
-di.obv
+di.obv,
+  di.ichimoku_tenkan_9,
+  di.ichimoku_kijun_26,
+  di.ichimoku_senkou_a,
+  di.ichimoku_senkou_b,
+  di.parabolic_sar,
+  di.parabolic_sar_trend,
+  df.gap_percent,
+
+  MAX(dp.high_price) OVER (
+    PARTITION BY di.instrument_id
+    ORDER BY di.trading_date
+    ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+  ) AS previous_high_20,
+
+  MIN(dp.low_price) OVER (
+    PARTITION BY di.instrument_id
+    ORDER BY di.trading_date
+    ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+  ) AS previous_low_20,
+
+  MAX(dp.high_price) OVER (
+    PARTITION BY di.instrument_id
+    ORDER BY di.trading_date
+    ROWS BETWEEN 50 PRECEDING AND 1 PRECEDING
+  ) AS previous_high_50,
+
+  MIN(dp.low_price) OVER (
+    PARTITION BY di.instrument_id
+    ORDER BY di.trading_date
+    ROWS BETWEEN 50 PRECEDING AND 1 PRECEDING
+  ) AS previous_low_50
 FROM market.daily_indicators di
 INNER JOIN market.daily_prices dp
   ON dp.instrument_id = di.instrument_id
@@ -183,6 +232,37 @@ ORDER BY di.trading_date ASC
         row.obv,
         previousRow?.obv ?? null,
         index > 1 ? result.rows[index - 2].obv : null
+      ),
+      ...calculateIchimokuSignals(
+        instrumentId,
+        row.trading_date,
+        row.close_price,
+        row.ichimoku_tenkan_9,
+        row.ichimoku_kijun_26,
+        row.ichimoku_senkou_a,
+        row.ichimoku_senkou_b,
+        previousRow?.ichimoku_tenkan_9 ?? null,
+        previousRow?.ichimoku_kijun_26 ?? null
+      ),
+
+      ...calculateParabolicSarSignals(
+        instrumentId,
+        row.trading_date,
+        row.parabolic_sar,
+        row.parabolic_sar_trend,
+        previousRow?.parabolic_sar_trend ?? null
+      ),
+
+      ...calculatePriceActionSignals(
+        instrumentId,
+        row.trading_date,
+        row.high_price,
+        row.low_price,
+        row.previous_high_20,
+        row.previous_low_20,
+        row.previous_high_50,
+        row.previous_low_50,
+        row.gap_percent
       )
     ];
   });
