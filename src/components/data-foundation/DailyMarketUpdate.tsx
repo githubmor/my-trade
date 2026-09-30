@@ -4,18 +4,18 @@ import useSWR from 'swr';
 
 interface DailyImportRun {
   id: number;
-  status: 'created' | 'running' | 'completed' | 'completed_with_errors' | 'failed';
+  status: 'created' | 'running' | 'paused' | 'completed' | 'completed_with_errors' | 'stopped' | 'failed';
   started_at: string | null;
   finished_at: string | null;
-
   total_records: number;
   processed_records: number;
   failed_records: number;
   inserted_records: number;
-
   error_message: string | null;
   updated_at: string;
 }
+
+type DailyImportAction = 'start' | 'pause' | 'resume' | 'stop';
 
 const fetcher = async (url: string) => {
   const response = await fetch(url);
@@ -29,12 +29,14 @@ const fetcher = async (url: string) => {
 
 export default function DailyMarketUpdate() {
   const { data, isLoading, mutate } = useSWR<DailyImportRun | null>('/api/import/daily/latest', fetcher, {
-    refreshInterval: (latestData) => (latestData?.status === 'running' ? 2000 : 0)
+    refreshInterval: (latestData) =>
+      latestData?.status === 'running' || latestData?.status === 'paused' ? 2000 : 0
   });
 
   const isRunning = data?.status === 'running';
+  const isPaused = data?.status === 'paused';
 
-  const handleUpdate = async () => {
+  const handleStart = async () => {
     try {
       const response = await fetch('/api/import/daily/start', {
         method: 'POST'
@@ -52,19 +54,111 @@ export default function DailyMarketUpdate() {
     }
   };
 
+  const handleControl = async (action: DailyImportAction) => {
+    if (!data) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/import/daily/${data.id}/control`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ action })
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error ?? 'Daily import control failed');
+      }
+
+      await mutate();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'خطا در کنترل بروزرسانی روزانه');
+    }
+  };
+
+  const statusBadgeClass = isRunning
+    ? 'badge badge-warning'
+    : isPaused
+      ? 'badge badge-info'
+      : data?.status === 'completed'
+        ? 'badge badge-success'
+        : data?.status === 'completed_with_errors'
+          ? 'badge badge-warning'
+          : data?.status === 'stopped'
+            ? 'badge badge-neutral'
+            : data?.status === 'failed'
+              ? 'badge badge-error'
+              : 'badge';
+
+  const statusLabel = isRunning
+    ? 'در حال اجرا'
+    : isPaused
+      ? 'متوقف موقت'
+      : data?.status === 'completed'
+        ? 'تکمیل شد'
+        : data?.status === 'completed_with_errors'
+          ? 'تکمیل با خطا'
+          : data?.status === 'stopped'
+            ? 'متوقف شد'
+            : data?.status === 'failed'
+              ? 'ناموفق'
+              : data?.status === 'created'
+                ? 'آماده اجرا'
+                : (data?.status ?? '');
+
   return (
     <section className="card bg-base-100 shadow-sm">
       <div className="card-body">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="card-title">بروزرسانی روزانه بازار</h2>
 
             <p className="text-sm text-base-content/60">دریافت آخرین داده‌های روزانه TSETMC</p>
           </div>
 
-          <button type="button" className="btn btn-primary" onClick={handleUpdate} disabled={isRunning}>
-            {isRunning ? 'در حال بروزرسانی...' : 'بروزرسانی روزانه'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!isRunning && !isPaused && (
+              <button type="button" className="btn btn-primary" onClick={handleStart}>
+                بروزرسانی روزانه
+              </button>
+            )}
+
+            {isRunning && (
+              <>
+                <button type="button" className="btn btn-warning" onClick={() => handleControl('pause')}>
+                  توقف موقت
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-error btn-outline"
+                  onClick={() => handleControl('stop')}
+                >
+                  توقف کامل
+                </button>
+              </>
+            )}
+
+            {isPaused && (
+              <>
+                <button type="button" className="btn btn-primary" onClick={handleStart}>
+                  ادامه بروزرسانی
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-error btn-outline"
+                  onClick={() => handleControl('stop')}
+                >
+                  توقف کامل
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         {isLoading ? (
@@ -100,30 +194,8 @@ export default function DailyMarketUpdate() {
               </div>
             </div>
 
-            <div className="mt-4 flex items-center gap-2 text-sm">
-              <span
-                className={
-                  isRunning
-                    ? 'badge badge-warning'
-                    : data.status === 'completed'
-                      ? 'badge badge-success'
-                      : data.status === 'completed_with_errors'
-                        ? 'badge badge-warning'
-                        : data.status === 'failed'
-                          ? 'badge badge-error'
-                          : 'badge'
-                }
-              >
-                {isRunning
-                  ? 'در حال اجرا'
-                  : data.status === 'completed'
-                    ? 'تکمیل شد'
-                    : data.status === 'completed_with_errors'
-                      ? 'تکمیل با خطا'
-                      : data.status === 'failed'
-                        ? 'ناموفق'
-                        : data.status}
-              </span>
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+              <span className={statusBadgeClass}>{statusLabel}</span>
 
               {data.finished_at && (
                 <span className="text-base-content/50">

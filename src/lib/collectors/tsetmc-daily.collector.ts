@@ -4,16 +4,26 @@ import { normalizeDailyPrice } from '@/lib/normalizers/daily-price.normalizer';
 import { getInstrumentsWithHistory } from '@/lib/market/daily-prices.repository';
 
 import { insertSourceRecord } from '@/lib/raw/source-records.repository';
-import { updateDailyImportProgress } from '@/lib/raw/daily-import.repository';
+import { getDailyImportRunStatus, updateDailyImportProgress } from '@/lib/raw/daily-import.repository';
 import { upsertDailyPrice } from '@/lib/market/daily-prices.repository';
 import { withRetry } from '../importers/historical-data.importer';
+
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+export interface DailyCollectResult {
+  totalInstruments: number;
+  processedInstruments: number;
+  failedInstruments: number;
+  insertedRecords: number;
+  status: 'completed' | 'completed_with_errors' | 'paused' | 'stopped';
+}
+
 export class TsetmcDailyCollector {
   private readonly source = new TsetmcSource();
 
-  async collect(runId: number) {
+  async collect(runId: number): Promise<DailyCollectResult> {
     const instruments = await getInstrumentsWithHistory();
 
     const totalInstruments = instruments.length;
@@ -23,17 +33,43 @@ export class TsetmcDailyCollector {
     let insertedRecords = 0;
 
     for (const instrument of instruments) {
+      const runStatus = await getDailyImportRunStatus(runId);
+
+      if (runStatus === 'paused' || runStatus === 'stopped') {
+        console.log(
+          `[TSETMC] Daily run ${runId} stopped before instrument ${instrument.sourceId}; status=${runStatus}`
+        );
+
+        return {
+          totalInstruments,
+          processedInstruments,
+          failedInstruments,
+          insertedRecords,
+          status: runStatus
+        };
+      }
+
       try {
         if (!instrument.lastAvailableDate) {
+          processedInstruments++;
+
+          await updateDailyImportProgress({
+            runId,
+            totalInstruments,
+            processedInstruments,
+            failedInstruments,
+            insertedRecords
+          });
+
           continue;
         }
 
         const records = await withRetry(() => this.source.getDailyPrices(instrument.sourceId));
 
         const sourceRecordId = await insertSourceRecord({
-          source: this.source.name,
-          endpoint: 'ClosingPrice/GetClosingPriceDailyList',
-          sourceId: instrument.sourceId,
+          source: 'tsetmc',
+          endpoint: 'ClosingPrice/GetClosingPriceHistory',
+          sourceId: String(instrument.sourceId),
           instrumentId: instrument.dbInstrumentId,
           observedAt: new Date(),
           payload: records
@@ -43,6 +79,7 @@ export class TsetmcDailyCollector {
 
         for (const raw of records) {
           const normalized = normalizeDailyPrice(raw);
+
           if (normalized.tradingDate <= instrument.lastAvailableDate) {
             continue;
           }
@@ -68,7 +105,6 @@ export class TsetmcDailyCollector {
 
         processedInstruments++;
 
-
         await updateDailyImportProgress({
           runId,
           totalInstruments,
@@ -76,6 +112,7 @@ export class TsetmcDailyCollector {
           failedInstruments,
           insertedRecords
         });
+
         console.log(
           `[TSETMC] Daily updated ${instrument.symbol ?? instrument.sourceId}: ${instrumentRecords} records`
         );
@@ -89,8 +126,28 @@ export class TsetmcDailyCollector {
           failedInstruments,
           insertedRecords
         });
-        console.error(`[TSETMC] Daily update failed ${instrument.symbol ?? instrument.sourceId}`, error);
+
+        console.error(`[TSETMC] Daily update failed for ${instrument.symbol ?? instrument.sourceId}:`, error);
       }
+
+      const nextStatus = await getDailyImportRunStatus(runId);
+
+      if (nextStatus === 'paused' || nextStatus === 'stopped') {
+        console.log(
+          `[TSETMC] Daily run ${runId} ${nextStatus} after instrument ${
+            instrument.symbol ?? instrument.sourceId
+          }`
+        );
+
+        return {
+          totalInstruments,
+          processedInstruments,
+          failedInstruments,
+          insertedRecords,
+          status: nextStatus
+        };
+      }
+
       await sleep(300);
     }
 
@@ -98,7 +155,8 @@ export class TsetmcDailyCollector {
       totalInstruments,
       processedInstruments,
       failedInstruments,
-      insertedRecords
+      insertedRecords,
+      status: failedInstruments > 0 ? 'completed_with_errors' : 'completed'
     };
   }
 }

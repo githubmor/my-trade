@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server';
 import {
   createDailyImportRun,
   getActiveDailyImportRun,
-  startDailyImportRun
+  startDailyImportRun,
+  transitionDailyImportRun
 } from '@/lib/raw/daily-import.repository';
 
 export async function POST() {
@@ -11,14 +12,36 @@ export async function POST() {
     const activeRun = await getActiveDailyImportRun();
 
     if (activeRun) {
-      return NextResponse.json(
-        {
+      if (activeRun.status === 'running') {
+        return NextResponse.json(
+          {
+            runId: activeRun.id,
+            status: activeRun.status,
+            action: 'already_running'
+          },
+          { status: 409 }
+        );
+      }
+
+      if (activeRun.status === 'paused') {
+        const status = await transitionDailyImportRun(activeRun.id, 'resume');
+
+        return NextResponse.json({
           runId: activeRun.id,
-          status: activeRun.status,
-          action: 'already_running'
-        },
-        { status: 409 }
-      );
+          status,
+          action: 'resumed'
+        });
+      }
+
+      if (activeRun.status === 'created') {
+        const status = await transitionDailyImportRun(activeRun.id, 'start');
+
+        return NextResponse.json({
+          runId: activeRun.id,
+          status,
+          action: 'started'
+        });
+      }
     }
 
     const runId = await createDailyImportRun();
@@ -34,7 +57,7 @@ export async function POST() {
       { status: 202 }
     );
   } catch (error) {
-    console.error('[TSETMC] Failed to start daily import', error);
+    console.error('Failed to start daily import:', error);
 
     return NextResponse.json(
       {
