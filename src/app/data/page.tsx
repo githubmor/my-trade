@@ -8,6 +8,8 @@ import ImportRunsTable from '@/components/data-foundation/ImportRunsTable';
 import DataFoundationOverview from '@/components/data-foundation/DataFoundationOverview';
 import DailyMarketUpdate from '@/components/data-foundation/DailyMarketUpdate';
 import IndicatorsPage from '@/components/indicators/IndicatorsPage';
+import StrategiesPage from '@/components/strategy/StrategiesPage';
+import SignalsPage from '@/components/signals/SignalsPage';
 
 type MainTab = 'data-foundation' | 'indicators' | 'signals' | 'strategies';
 
@@ -42,7 +44,6 @@ const mainTabs = [
 
 export default function DataPage() {
   const [mainTab, setMainTab] = useState<MainTab>('data-foundation');
-
   const [dataTab, setDataTab] = useState<DataTab>('overview');
 
   return (
@@ -244,52 +245,10 @@ export default function DataPage() {
         {mainTab === 'indicators' && <IndicatorsPage />}
 
         {/* Signals */}
-        {mainTab === 'signals' && (
-          <section className="rounded-2xl border border-base-300 bg-base-100 p-8 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-warning/10 text-xl">
-                ⚡
-              </div>
-
-              <div>
-                <h2 className="text-xl font-bold">Signals</h2>
-
-                <p className="mt-1 text-sm text-base-content/60">تولید و بررسی سیگنال‌های تکنیکال</p>
-              </div>
-            </div>
-
-            <div className="mt-8 rounded-xl border border-dashed border-base-300 p-8 text-center">
-              <div className="text-sm font-medium">Signal Engine</div>
-
-              <div className="mt-1 text-xs text-base-content/50">این بخش در مرحله بعد ساخته می‌شود.</div>
-            </div>
-          </section>
-        )}
+        {mainTab === 'signals' && <SignalsPage />}
 
         {/* Strategies */}
-        {mainTab === 'strategies' && (
-          <section className="rounded-2xl border border-base-300 bg-base-100 p-8 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-success/10 text-xl">
-                ◆
-              </div>
-
-              <div>
-                <h2 className="text-xl font-bold">Strategies</h2>
-
-                <p className="mt-1 text-sm text-base-content/60">
-                  تعریف، ارزیابی و اجرای استراتژی‌های معاملاتی
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-8 rounded-xl border border-dashed border-base-300 p-8 text-center">
-              <div className="text-sm font-medium">Strategy Engine</div>
-
-              <div className="mt-1 text-xs text-base-content/50">این بخش در مرحله بعد ساخته می‌شود.</div>
-            </div>
-          </section>
-        )}
+        {mainTab === 'strategies' && <StrategiesPage />}
       </div>
     </main>
   );

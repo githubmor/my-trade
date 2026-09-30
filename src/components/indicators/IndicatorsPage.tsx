@@ -2,6 +2,7 @@
 
 import useSWR from 'swr';
 import { useMemo, useState } from 'react';
+import { ProcessingJobControl } from '@/components/market/ProcessingJobControl';
 
 type IndicatorStatus = 'COMPUTED' | 'PENDING';
 
@@ -369,44 +370,11 @@ export default function IndicatorsPage() {
       )}
 
       {/* Processing */}
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
-        <div className="card-body gap-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <h3 className="font-semibold">Indicator Processing</h3>
-
-              <p className="mt-1 text-sm text-base-content/55">وضعیت پوشش داده‌های محاسبه‌شده</p>
-            </div>
-
-            <span className="badge badge-success badge-outline">Completed</span>
-          </div>
-
-          <div>
-            <div className="mb-2 flex justify-between text-xs text-base-content/60">
-              <span>پوشش Instrumentها</span>
-              <span>{progress}%</span>
-            </div>
-
-            <progress className="progress progress-success w-full" value={progress} max="100" />
-          </div>
-
-          <div className="flex flex-wrap gap-6 text-sm">
-            <div>
-              <span className="text-base-content/50">Processed</span>
-
-              <span className="mr-2 font-semibold">
-                {overview?.instrumentCount ?? 0} / {overview?.totalInstruments ?? 0}
-              </span>
-            </div>
-
-            <div>
-              <span className="text-base-content/50">Rows</span>
-
-              <span className="mr-2 font-semibold">{overview?.rowCount.toLocaleString('en-US') ?? '—'}</span>
-            </div>
-          </div>
-        </div>
-      </div>
+      <ProcessingJobControl
+        jobType="INDICATORS"
+        title="Indicator Processing"
+        description="محاسبه و به‌روزرسانی Indicatorهای تکنیکال برای تمام Instrumentهای بازار"
+      />
 
       {/* Indicator Library */}
       <div className="card border border-base-300 bg-base-100 shadow-sm">
