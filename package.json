@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "worker:historical": "tsx src/workers/tsetmc-historical.worker.ts",
-    "collector:daily": "tsx src/workers/tsetmc-daily.worker.ts"
+    "collector:daily": "tsx src/workers/tsetmc-daily.worker.ts",
+    "worker:market": "tsx src/workers/market.worker.ts",
+    "worker": "tsx src/workers/worker.ts"
   },
   "dependencies": {
     "ag-grid-react": "^36.2.0",

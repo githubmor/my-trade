@@ -13,7 +13,7 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function main() {
+export async function startDailyWorker() {
   console.log('[TSETMC] Daily worker started');
 
   const collector = new TsetmcDailyCollector();
@@ -57,8 +57,3 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error('[TSETMC] Daily worker crashed:', error);
-
-  process.exitCode = 1;
-});

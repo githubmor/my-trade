@@ -1,91 +1,105 @@
 import { db } from '@/lib/db';
-import { evaluateStrategyHistory } from './historical-evaluator';
 import { isStrategyInstrumentCompleted, markStrategyInstrumentCompleted } from './strategy-processing-status';
-import { isStrategyBatchStopRequested, resetStrategyBatchStop } from './batch-control';
+import { evaluateStrategyHistory } from './historical-evaluator';
+import { isStrategyBatchStopRequested } from './batch-control';
 
-interface InstrumentRow {
-  id: number;
-}
-
-export interface StrategyBatchResult {
-  strategyId: number;
-  total: number;
+export interface StrategyBatchProgress {
   processed: number;
   skipped: number;
   failed: number;
-  entryCount: number;
-  exitCount: number;
-  stopped: boolean;
+  total: number;
 }
 
-export async function runStrategyBatch(strategyId: number): Promise<StrategyBatchResult> {
-  await resetStrategyBatchStop(strategyId);
-  const strategyResult = await db.query(
+interface StrategyBatchRunnerOptions {
+  onProgress?: (progress: StrategyBatchProgress) => Promise<void>;
+  shouldStop?: () => Promise<boolean>;
+}
+
+export async function runStrategyBatch(strategyId: number, options: StrategyBatchRunnerOptions = {}) {
+  const result = await db.query<{ instrument_id: number }>(
     `
-      SELECT id
-      FROM market.strategies
-      WHERE id = $1
-    `,
-    [strategyId]
+      SELECT DISTINCT instrument_id
+      FROM market.daily_signals
+      ORDER BY instrument_id;
+    `
   );
 
-  if (strategyResult.rowCount === 0) {
-    throw new Error(`Strategy ${strategyId} not found`);
-  }
-
-  const instrumentsResult = await db.query<InstrumentRow>(
-    `
-    SELECT DISTINCT instrument_id AS id
-    FROM market.daily_signals
-    ORDER BY instrument_id
-  `
-  );
-
-  const instruments = instrumentsResult.rows;
+  const total = result.rows.length;
 
   let processed = 0;
   let skipped = 0;
   let failed = 0;
-  let entryCount = 0;
-  let exitCount = 0;
   let stopped = false;
 
-  for (const instrument of instruments) {
+  const errors: Array<{
+    instrumentId: number;
+    error: string;
+  }> = [];
+
+  for (const row of result.rows) {
+    const instrumentId = Number(row.instrument_id);
+
+    // Job System stop
+    if (options.shouldStop && (await options.shouldStop())) {
+      stopped = true;
+      break;
+    }
+
+    // Legacy strategy-level stop
     if (await isStrategyBatchStopRequested(strategyId)) {
       stopped = true;
       break;
     }
 
-    const completed = await isStrategyInstrumentCompleted(strategyId, instrument.id);
-
-    if (completed) {
+    // Already completed
+    if (await isStrategyInstrumentCompleted(strategyId, instrumentId)) {
       skipped++;
+
+      if (options.onProgress) {
+        await options.onProgress({
+          processed,
+          skipped,
+          failed,
+          total
+        });
+      }
+
       continue;
     }
 
     try {
-      const result = await evaluateStrategyHistory(strategyId, instrument.id);
+      await evaluateStrategyHistory(strategyId, instrumentId);
 
-      await markStrategyInstrumentCompleted(strategyId, instrument.id);
+      await markStrategyInstrumentCompleted(strategyId, instrumentId);
 
       processed++;
-      entryCount += result.entryCount;
-      exitCount += result.exitCount;
     } catch (error) {
       failed++;
 
-      console.error(`Failed to evaluate strategy ${strategyId} for instrument ${instrument.id}:`, error);
+      errors.push({
+        instrumentId,
+        error: error instanceof Error ? error.message : String(error)
+      });
+
+      console.error(`Failed to evaluate strategy ${strategyId} for instrument ${instrumentId}:`, error);
+    }
+
+    if (options.onProgress) {
+      await options.onProgress({
+        processed,
+        skipped,
+        failed,
+        total
+      });
     }
   }
 
   return {
-    strategyId,
-    total: instruments.length,
+    total,
     processed,
     skipped,
     failed,
-    entryCount,
-    exitCount,
-    stopped
+    stopped,
+    errors
   };
 }

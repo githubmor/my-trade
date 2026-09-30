@@ -1,7 +1,18 @@
 import { db } from '@/lib/db';
 import { calculateDailyIndicators } from './daily-indicators.service';
 
-export async function calculateAllDailyIndicators() {
+interface DailyIndicatorsRunnerOptions {
+  onProgress?: (progress: {
+    processed: number;
+    skipped: number;
+    failed: number;
+    total: number;
+  }) => Promise<void>;
+
+  shouldStop?: () => Promise<boolean>;
+}
+
+export async function calculateAllDailyIndicators(options: DailyIndicatorsRunnerOptions = {}) {
   const instrumentsResult = await db.query<{
     instrument_id: number;
   }>(
@@ -15,6 +26,7 @@ export async function calculateAllDailyIndicators() {
   const total = instrumentsResult.rows.length;
 
   let processed = 0;
+  const skipped = 0;
   let failed = 0;
 
   const errors: Array<{
@@ -24,6 +36,10 @@ export async function calculateAllDailyIndicators() {
 
   for (const row of instrumentsResult.rows) {
     const instrumentId = Number(row.instrument_id);
+
+    if (options.shouldStop && (await options.shouldStop())) {
+      break;
+    }
 
     try {
       await calculateDailyIndicators(instrumentId);
@@ -38,11 +54,21 @@ export async function calculateAllDailyIndicators() {
 
       console.error(`Failed to calculate indicators for instrument ${instrumentId}:`, error);
     }
+
+    if (options.onProgress) {
+      await options.onProgress({
+        processed,
+        skipped,
+        failed,
+        total
+      });
+    }
   }
 
   return {
     total,
     processed,
+    skipped,
     failed,
     errors
   };

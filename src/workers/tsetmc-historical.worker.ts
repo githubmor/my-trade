@@ -7,7 +7,7 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function main() {
+export async function startHistoricalWorker() {
   console.log('[TSETMC] Historical worker started');
 
   const importer = new TsetmcHistoricalImporter();
@@ -49,9 +49,3 @@ async function main() {
     }
   }
 }
-
-main().catch((error) => {
-  console.error('[TSETMC] Worker crashed:', error);
-
-  process.exitCode = 1;
-});
