@@ -5,6 +5,7 @@ import useSWR from 'swr';
 interface ImportRun {
   id: number;
   status: string;
+  importType: string;
 
   totalInstruments: number;
   completedInstruments: number;
@@ -77,8 +78,8 @@ export default function HistoricalBackfillControl() {
     isLoading,
     mutate
   } = useSWR<ImportRun[]>('/api/data-foundation/import-runs', fetcher, {
-    refreshInterval: (run) => {
-      const currentRun = run?.[0];
+    refreshInterval: (runs) => {
+      const currentRun = runs?.find((run) => run.importType === 'historical_daily_prices');
 
       return currentRun?.status === 'running' ? 2000 : 0;
     },
@@ -114,7 +115,7 @@ export default function HistoricalBackfillControl() {
     }
   };
 
-  const run = runs?.[0] ?? null;
+  const run = runs?.find((run) => run.importType === 'historical_daily_prices') ?? null;
 
   async function startOrResume() {
     const response = await fetch('/api/import/historical/start', {

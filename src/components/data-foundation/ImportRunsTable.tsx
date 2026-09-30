@@ -150,11 +150,7 @@ export default function ImportRunsTable() {
     error,
     isLoading
   } = useSWR<ImportRun[]>('/api/data-foundation/import-runs', fetcher, {
-    refreshInterval: (latestData) => {
-      const hasActiveRun = latestData?.some((run) => run.status === 'running' || run.status === 'paused');
-
-      return hasActiveRun ? 2000 : 0;
-    },
+    refreshInterval: 2000,
     revalidateOnFocus: true
   });
 

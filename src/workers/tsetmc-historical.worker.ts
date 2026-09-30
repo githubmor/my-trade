@@ -6,29 +6,6 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// import { db } from '@/lib/db';
-
-// async function recoverInterruptedHistoricalRuns() {
-//   const result = await db.query<{
-//     id: number;
-//   }>(
-//     `
-//       UPDATE raw.import_runs
-//       SET
-//         status = 'paused',
-//         updated_at = now()
-//       WHERE source = 'tsetmc'
-//         AND import_type = 'historical_daily_prices'
-//         AND status = 'running'
-//       RETURNING id;
-//     `
-//   );
-
-//   for (const run of result.rows) {
-//     console.log(`[TSETMC] Historical run ${run.id} moved to paused after worker restart`);
-//   }
-// }
-
 export async function startHistoricalWorker() {
   const workerStartedAt = new Date();
   // await recoverInterruptedHistoricalRuns();
