@@ -136,6 +136,16 @@ export class TsetmcHistoricalImporter {
         await updateRunProgress(importRunId);
 
         console.log(`[TSETMC] Completed ${item.symbol ?? item.source_id}: ${processedRecords} records`);
+
+        const nextStatus = await getImportRunStatus(importRunId);
+
+        if (nextStatus === 'paused' || nextStatus === 'stopped') {
+          console.log(
+            `[TSETMC] Worker paused/stopped after completing item ${item.id}; run ${importRunId} is ${nextStatus}`
+          );
+
+          break;
+        }
       } catch (error) {
         await markImportItemFailed(item.id, error);
 
@@ -171,23 +181,10 @@ async function updateRunProgress(importRunId: number) {
     `
       SELECT
         COUNT(*)::int AS total,
-
-        COUNT(*) FILTER (
-          WHERE status = 'completed'
-        )::int AS completed,
-
-        COUNT(*) FILTER (
-          WHERE status = 'failed'
-        )::int AS failed,
-
-        COUNT(*) FILTER (
-          WHERE status = 'pending'
-        )::int AS pending,
-
-        COUNT(*) FILTER (
-          WHERE status = 'running'
-        )::int AS running
-
+        COUNT(*) FILTER (WHERE status = 'completed')::int AS completed,
+        COUNT(*) FILTER (WHERE status = 'failed')::int AS failed,
+        COUNT(*) FILTER (WHERE status = 'pending')::int AS pending,
+        COUNT(*) FILTER (WHERE status = 'running')::int AS running
       FROM raw.import_run_items
       WHERE import_run_id = $1;
     `,
@@ -198,13 +195,27 @@ async function updateRunProgress(importRunId: number) {
 
   const finished = progress.pending === 0 && progress.running === 0;
 
-  await updateImportRun(importRunId, {
-    status: finished ? (progress.failed > 0 ? 'completed_with_errors' : 'completed') : 'running',
-
-    totalRecords: progress.total,
-    processedRecords: progress.completed,
-    failedRecords: progress.failed
-  });
+  if (finished) {
+    await updateImportRun(importRunId, {
+      status: progress.failed > 0 ? 'completed_with_errors' : 'completed',
+      totalRecords: progress.total,
+      processedRecords: progress.completed,
+      failedRecords: progress.failed
+    });
+  } else {
+    await db.query(
+      `
+        UPDATE raw.import_runs
+        SET
+          total_records = $2,
+          processed_records = $3,
+          failed_records = $4,
+          updated_at = now()
+        WHERE id = $1;
+      `,
+      [importRunId, progress.total, progress.completed, progress.failed]
+    );
+  }
 
   return progress;
 }

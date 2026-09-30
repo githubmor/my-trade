@@ -18,61 +18,64 @@ export interface DataFoundationImportRun {
 }
 
 export async function getImportRuns(): Promise<DataFoundationImportRun[]> {
-  const result = await db.query<{
-    id: number;
-    source: string;
-    import_type: string;
-    started_at: Date;
-    finished_at: Date | null;
-    status: string;
+const result = await db.query<{
+  id: number;
+  source: string;
+  import_type: string;
+  started_at: Date;
+  finished_at: Date | null;
+  status: string;
 
-    total_instruments: number;
-    completed_instruments: number;
-    failed_instruments: number;
-    pending_instruments: number;
-    running_instruments: number;
-  }>(`
-    SELECT
-      r.id,
-      r.source,
-      r.import_type,
-      r.started_at,
-      r.finished_at,
-      r.status,
+  total_instruments: number;
+  completed_instruments: number;
+  failed_instruments: number;
+  pending_instruments: number;
+  running_instruments: number;
+}>(`
+  SELECT
+    r.id,
+    r.source,
+    r.import_type,
+    r.started_at,
+    r.finished_at,
+    r.status,
 
-      COUNT(i.id)::int AS total_instruments,
+    COUNT(i.id)::int AS total_instruments,
 
-      COUNT(i.id) FILTER (
-        WHERE i.status = 'completed'
-      )::int AS completed_instruments,
+    COUNT(i.id) FILTER (
+      WHERE i.status = 'completed'
+    )::int AS completed_instruments,
 
-      COUNT(i.id) FILTER (
-        WHERE i.status = 'failed'
-      )::int AS failed_instruments,
+    COUNT(i.id) FILTER (
+      WHERE i.status = 'failed'
+    )::int AS failed_instruments,
 
-      COUNT(i.id) FILTER (
-        WHERE i.status = 'pending'
-      )::int AS pending_instruments,
+    COUNT(i.id) FILTER (
+      WHERE i.status = 'pending'
+    )::int AS pending_instruments,
 
-      COUNT(i.id) FILTER (
-        WHERE i.status = 'running'
-      )::int AS running_instruments
+    COUNT(i.id) FILTER (
+      WHERE i.status = 'running'
+    )::int AS running_instruments
 
-    FROM raw.import_runs r
+  FROM raw.import_runs r
 
-    LEFT JOIN raw.import_run_items i
-      ON i.import_run_id = r.id
+  LEFT JOIN raw.import_run_items i
+    ON i.import_run_id = r.id
 
-    GROUP BY
-      r.id,
-      r.source,
-      r.import_type,
-      r.started_at,
-      r.finished_at,
-      r.status
+  WHERE r.source = 'tsetmc'
+    AND r.import_type = 'historical_daily_prices'
 
-    ORDER BY r.id DESC;
-  `);
+  GROUP BY
+    r.id,
+    r.source,
+    r.import_type,
+    r.started_at,
+    r.finished_at,
+    r.status
+
+  ORDER BY r.id DESC;
+`);
 
   return result.rows.map((row) => {
     const total = row.total_instruments;

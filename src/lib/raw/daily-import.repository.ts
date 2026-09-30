@@ -27,7 +27,7 @@ export async function createDailyImportRun(): Promise<number> {
   return result.rows[0].id;
 }
 
-export async function getActiveDailyImportRun(): Promise<DailyImportRun | null> {
+export async function getActiveDailyImportRun(workerStartedAt: Date): Promise<DailyImportRun | null> {
   const result = await db.query<DailyImportRun>(
     `
       SELECT
@@ -37,9 +37,11 @@ export async function getActiveDailyImportRun(): Promise<DailyImportRun | null> 
       WHERE source = 'tsetmc'
         AND import_type = 'daily_prices'
         AND status IN ('created', 'running')
+        AND updated_at > $1
       ORDER BY id DESC
       LIMIT 1;
-    `
+    `,
+    [workerStartedAt]
   );
 
   return result.rows[0] ?? null;

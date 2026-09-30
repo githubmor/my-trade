@@ -14,13 +14,15 @@ function sleep(ms: number) {
 }
 
 export async function startDailyWorker() {
-  console.log('[TSETMC] Daily worker started');
+  const workerStartedAt = new Date();
+
+  console.log(`[TSETMC] Daily worker started at ${workerStartedAt.toISOString()}`);
 
   const collector = new TsetmcDailyCollector();
 
   while (true) {
     try {
-      const run = await getActiveDailyImportRun();
+      const run = await getActiveDailyImportRun(workerStartedAt);
 
       if (!run) {
         await sleep(POLL_INTERVAL);
@@ -56,4 +58,3 @@ export async function startDailyWorker() {
     await sleep(POLL_INTERVAL);
   }
 }
-

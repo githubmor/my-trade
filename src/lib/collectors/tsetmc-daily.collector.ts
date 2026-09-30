@@ -68,7 +68,6 @@ export class TsetmcDailyCollector {
 
         processedInstruments++;
 
-        insertedRecords += instrumentRecords;
 
         await updateDailyImportProgress({
           runId,

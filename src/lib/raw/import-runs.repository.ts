@@ -1,6 +1,5 @@
 import { db } from '@/lib/db';
 
-
 export interface CreateImportRunInput {
   source: string;
   importType: string;
@@ -187,6 +186,33 @@ export async function getActiveImportRun() {
   return result.rows[0] ?? null;
 }
 
+export async function getWorkerImportRun(workerStartedAt: Date) {
+  const result = await db.query<{
+    id: number;
+    status: string;
+  }>(
+    `
+      SELECT
+        id,
+        status
+      FROM raw.import_runs
+      WHERE source = 'tsetmc'
+        AND import_type = 'historical_daily_prices'
+        AND status IN (
+          'created',
+          'running',
+          'paused'
+        )
+        AND updated_at > $1
+      ORDER BY id DESC
+      LIMIT 1;
+    `,
+    [workerStartedAt]
+  );
+
+  return result.rows[0] ?? null;
+}
+
 export type ImportRunStatus =
   | 'created'
   | 'running'
@@ -242,7 +268,10 @@ export async function transitionImportRun(importRunId: number, action: ImportRun
     throw new Error(`Cannot ${action} import run ${importRunId} from status ${currentStatus}`);
   }
 
-  await db.query(
+  const updatedResult = await db.query<{
+    status: ImportRunStatus;
+    updated_at: Date;
+  }>(
     `
       UPDATE raw.import_runs
       SET
@@ -253,10 +282,17 @@ export async function transitionImportRun(importRunId: number, action: ImportRun
           THEN now()
           ELSE finished_at
         END
-      WHERE id = $1;
+      WHERE id = $1
+      RETURNING status, updated_at;
     `,
     [importRunId, nextStatus]
   );
 
-  return nextStatus;
+  const updatedRun = updatedResult.rows[0];
+
+  if (!updatedRun) {
+    throw new Error(`Failed to update import run ${importRunId}`);
+  }
+
+  return updatedRun.status;
 }
