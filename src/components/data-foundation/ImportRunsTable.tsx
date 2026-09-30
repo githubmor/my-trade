@@ -1,6 +1,5 @@
 'use client';
-
-import { useEffect, useState } from 'react';
+import useSWR from 'swr';
 
 interface ImportRun {
   id: number;
@@ -136,31 +135,38 @@ function getProgressClass(status: string) {
 }
 
 export default function ImportRunsTable() {
-  const [runs, setRuns] = useState<ImportRun[]>([]);
-  const [loading, setLoading] = useState(true);
+  const fetcher = async (url: string) => {
+    const response = await fetch(url);
 
-  useEffect(() => {
-    fetch('/api/data-foundation/import-runs')
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error('Failed to load import runs');
-        }
+    if (!response.ok) {
+      throw new Error('Failed to load import runs');
+    }
 
-        return response.json();
-      })
-      .then(setRuns)
-      .catch(console.error)
-      .finally(() => {
-        setLoading(false);
-      });
-  }, []);
+    return response.json();
+  };
 
-  if (loading) {
+  const {
+    data: runs = [],
+    error,
+    isLoading
+  } = useSWR<ImportRun[]>('/api/data-foundation/import-runs', fetcher, {
+    refreshInterval: (latestData) => {
+      const hasActiveRun = latestData?.some((run) => run.status === 'running' || run.status === 'paused');
+
+      return hasActiveRun ? 2000 : 0;
+    },
+    revalidateOnFocus: true
+  });
+
+  if (isLoading) {
     return (
       <div className="flex justify-center p-8">
         <span className="loading loading-spinner" />
       </div>
     );
+  }
+  if (error) {
+    return <div className="alert alert-error">خطا در دریافت تاریخچه عملیات</div>;
   }
 
   return (
