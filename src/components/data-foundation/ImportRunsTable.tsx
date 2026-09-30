@@ -24,7 +24,9 @@ function formatNumber(value: number) {
 }
 
 function formatDate(value: string | null) {
-  if (!value) return '-';
+  if (!value) {
+    return '-';
+  }
 
   return new Intl.DateTimeFormat('fa-IR', {
     dateStyle: 'short',
@@ -32,10 +34,45 @@ function formatDate(value: string | null) {
   }).format(new Date(value));
 }
 
+function getImportTypeLabel(importType: string) {
+  switch (importType) {
+    case 'historical_daily_prices':
+      return 'Historical';
+
+    case 'daily_prices':
+      return 'Daily';
+
+    default:
+      return importType;
+  }
+}
+
+function getImportTypeClass(importType: string) {
+  switch (importType) {
+    case 'historical_daily_prices':
+      return 'badge-primary';
+
+    case 'daily_prices':
+      return 'badge-info';
+
+    default:
+      return 'badge-ghost';
+  }
+}
+
 function getStatusLabel(status: string) {
   switch (status) {
+    case 'created':
+      return 'ایجاد شده';
+
     case 'running':
       return 'در حال اجرا';
+
+    case 'paused':
+      return 'متوقف موقت';
+
+    case 'stopped':
+      return 'متوقف شده';
 
     case 'completed':
       return 'تکمیل شده';
@@ -46,9 +83,6 @@ function getStatusLabel(status: string) {
     case 'failed':
       return 'ناموفق';
 
-    case 'created':
-      return 'ایجاد شده';
-
     default:
       return status;
   }
@@ -58,6 +92,12 @@ function getStatusClass(status: string) {
   switch (status) {
     case 'running':
       return 'badge-info';
+
+    case 'paused':
+      return 'badge-warning';
+
+    case 'stopped':
+      return 'badge-neutral';
 
     case 'completed':
       return 'badge-success';
@@ -70,6 +110,28 @@ function getStatusClass(status: string) {
 
     default:
       return 'badge-ghost';
+  }
+}
+
+function getProgressClass(status: string) {
+  switch (status) {
+    case 'completed':
+      return 'progress-success';
+
+    case 'completed_with_errors':
+      return 'progress-warning';
+
+    case 'failed':
+      return 'progress-error';
+
+    case 'paused':
+      return 'progress-warning';
+
+    case 'stopped':
+      return 'progress-neutral';
+
+    default:
+      return 'progress-primary';
   }
 }
 
@@ -121,17 +183,25 @@ export default function ImportRunsTable() {
             <tr key={run.id}>
               <td className="font-mono">#{run.id}</td>
 
-              <td>{run.importType}</td>
+              <td>
+                <span className={`badge ${getImportTypeClass(run.importType)}`}>
+                  {getImportTypeLabel(run.importType)}
+                </span>
+              </td>
 
               <td>
                 <span className={`badge ${getStatusClass(run.status)}`}>{getStatusLabel(run.status)}</span>
               </td>
 
-              <td className="min-w-40">
-                <div className="flex items-center gap-2">
-                  <progress className="progress progress-primary w-24" value={run.progress} max="100" />
+              <td className="min-w-48">
+                <div className="flex items-center gap-3">
+                  <progress
+                    className={`progress w-28 ${getProgressClass(run.status)}`}
+                    value={run.progress}
+                    max="100"
+                  />
 
-                  <span className="text-sm">{formatNumber(run.progress)}%</span>
+                  <span className="min-w-10 text-sm">{formatNumber(run.progress)}%</span>
                 </div>
               </td>
 
@@ -142,7 +212,13 @@ export default function ImportRunsTable() {
                   </div>
 
                   {run.failedInstruments > 0 && (
-                    <div className="text-error">{formatNumber(run.failedInstruments)} خطا</div>
+                    <div className="mt-1 text-error">{formatNumber(run.failedInstruments)} خطا</div>
+                  )}
+
+                  {run.pendingInstruments > 0 && run.status === 'running' && (
+                    <div className="mt-1 text-base-content/50">
+                      {formatNumber(run.pendingInstruments)} باقی‌مانده
+                    </div>
                   )}
                 </div>
               </td>
@@ -156,7 +232,7 @@ export default function ImportRunsTable() {
           {!runs.length && (
             <tr>
               <td colSpan={7} className="py-10 text-center text-base-content/50">
-                هنوز Importای ثبت نشده است.
+                هنوز عملیات دریافت داده‌ای ثبت نشده است.
               </td>
             </tr>
           )}
