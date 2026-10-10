@@ -14,7 +14,6 @@ import { calculateSupportResistanceSignals } from './signals/support-resistance'
 import { calculateTrendSignals } from './signals/trend';
 import { calculateVolatilitySignals } from './signals/volatility';
 import { calculateVolumeSignals } from './signals/volume';
-import type { DailySignal } from './signals/types';
 
 interface CalculateDailySignalsOptions {
   shouldStop?: () => Promise<boolean>;
