@@ -42,7 +42,14 @@ export async function runDailySignals(options: DailySignalsRunnerOptions = {}) {
     }
 
     try {
-      await calculateDailySignals(instrumentId);
+      const result = await calculateDailySignals(instrumentId, {
+        shouldStop: options.shouldStop
+      });
+
+      if (result.stopped) {
+        break;
+      }
+
       processed++;
     } catch (error) {
       failed++;

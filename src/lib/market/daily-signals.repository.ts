@@ -1,6 +1,8 @@
 import type { PoolClient } from 'pg';
 import type { DailySignal } from './signals/types';
 
+type ShouldStop = () => Promise<boolean>;
+
 export async function deleteDailySignalsForInstrument(
   client: PoolClient,
   instrumentId: number
@@ -14,8 +16,18 @@ export async function deleteDailySignalsForInstrument(
   );
 }
 
-export async function insertDailySignals(client: PoolClient, signals: DailySignal[]): Promise<void> {
-  for (const signal of signals) {
+export async function insertDailySignals(
+  client: PoolClient,
+  signals: DailySignal[],
+  shouldStop?: ShouldStop
+): Promise<boolean> {
+  for (let index = 0; index < signals.length; index++) {
+    if (index % 100 === 0 && shouldStop && (await shouldStop())) {
+      return false;
+    }
+
+    const signal = signals[index];
+
     await client.query(
       `
         INSERT INTO market.daily_signals (
@@ -51,4 +63,6 @@ export async function insertDailySignals(client: PoolClient, signals: DailySigna
       ]
     );
   }
+
+  return true;
 }

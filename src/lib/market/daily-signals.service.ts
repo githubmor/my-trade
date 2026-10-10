@@ -14,6 +14,16 @@ import { calculateSupportResistanceSignals } from './signals/support-resistance'
 import { calculateTrendSignals } from './signals/trend';
 import { calculateVolatilitySignals } from './signals/volatility';
 import { calculateVolumeSignals } from './signals/volume';
+import type { DailySignal } from './signals/types';
+
+interface CalculateDailySignalsOptions {
+  shouldStop?: () => Promise<boolean>;
+}
+
+interface CalculateDailySignalsResult {
+  processed: number;
+  stopped: boolean;
+}
 
 interface DailyIndicatorSignalRow {
   trading_date: Date;
@@ -95,7 +105,15 @@ interface DailyIndicatorSignalRow {
   previous_obv_max_20: number | null;
 }
 
-export async function calculateDailySignals(instrumentId: number): Promise<number> {
+export async function calculateDailySignals(
+  instrumentId: number,
+  options: CalculateDailySignalsOptions = {}
+): Promise<CalculateDailySignalsResult> {
+  const shouldStop = options.shouldStop;
+
+  if (shouldStop && (await shouldStop())) {
+    return { processed: 0, stopped: true };
+  }
   const result = await db.query<DailyIndicatorSignalRow>(
     `
  SELECT
@@ -189,12 +207,7 @@ AVG(df.intraday_range_percent) OVER (
   ORDER BY di.trading_date
   ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
 ) AS previous_intraday_range_20_average,
-   AVG(df.intraday_range_percent) OVER (
-    PARTITION BY di.instrument_id
-    ORDER BY di.trading_date
-    ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
-  ) AS previous_intraday_range_20_average,
-
+   
   MIN(di.rsi_14) OVER (
     PARTITION BY di.instrument_id
     ORDER BY di.trading_date
@@ -244,8 +257,12 @@ ORDER BY di.trading_date ASC
     [instrumentId]
   );
 
+  if (shouldStop && (await shouldStop())) {
+    return { processed: 0, stopped: true };
+  }
+
   if (result.rows.length === 0) {
-    return 0;
+    return { processed: 0, stopped: false };
   }
 
   const signals = result.rows.flatMap((row, index) => {
@@ -468,18 +485,40 @@ ORDER BY di.trading_date ASC
     ];
   });
 
+  if (shouldStop && (await shouldStop())) {
+    return { processed: 0, stopped: true };
+  }
+
   const client = await db.connect();
 
   try {
     await client.query('BEGIN');
 
+    if (shouldStop && (await shouldStop())) {
+      await client.query('ROLLBACK');
+      return { processed: 0, stopped: true };
+    }
+
     await deleteDailySignalsForInstrument(client, instrumentId);
 
-    await insertDailySignals(client, signals);
+    if (shouldStop && (await shouldStop())) {
+      await client.query('ROLLBACK');
+      return { processed: 0, stopped: true };
+    }
+
+    const completed = await insertDailySignals(client, signals, shouldStop);
+
+    if (!completed) {
+      await client.query('ROLLBACK');
+      return { processed: 0, stopped: true };
+    }
 
     await client.query('COMMIT');
 
-    return signals.length;
+    return {
+      processed: signals.length,
+      stopped: false
+    };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
