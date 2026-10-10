@@ -42,7 +42,14 @@ export async function calculateAllDailyIndicators(options: DailyIndicatorsRunner
     }
 
     try {
-      await calculateDailyIndicators(instrumentId);
+      const result = await calculateDailyIndicators(instrumentId, {
+        shouldStop: options.shouldStop
+      });
+
+      if (result.stopped) {
+        break;
+      }
+
       processed++;
     } catch (error) {
       failed++;

@@ -15,7 +15,14 @@ import { calculateRoc } from './indicators/roc';
 import { calculateIchimoku } from './indicators/ichimoku';
 import { calculateParabolicSar } from './indicators/parabolic-sar';
 
-export async function calculateDailyIndicators(instrumentId: number) {
+export interface CalculateDailyIndicatorsOptions {
+  shouldStop?: () => Promise<boolean>;
+}
+
+export async function calculateDailyIndicators(
+  instrumentId: number,
+  options: CalculateDailyIndicatorsOptions = {}
+) {
   const pricesResult = await db.query<DailyPriceRow>(
     `
       SELECT
@@ -43,126 +50,164 @@ export async function calculateDailyIndicators(instrumentId: number) {
     };
   }
 
+  if (options.shouldStop && (await options.shouldStop())) {
+    return {
+      instrumentId,
+      processed: 0,
+      stopped: true
+    };
+  }
+
   const closePrices = prices.map((price) => (price.close_price === null ? null : Number(price.close_price)));
 
+  
+
   const rsi14 = calculateRsi(closePrices, 14);
+  
 
   const macdResult = calculateMacd(closePrices, 12, 26, 9);
+  
 
   const bollinger = calculateBollingerBands(closePrices, 20);
+  
 
   const atr14 = calculateAtr(prices, 14);
+  
 
   const stochastic = calculateStochastic(prices, 14, 3);
+  
 
   const adxResult = calculateAdx(prices, 14);
+  
 
   const cci20 = calculateCci(prices, 20);
+  
 
   const williamsR14 = calculateWilliamsR(prices, 14);
+  
 
   const mfi14 = calculateMfi(prices, 14);
+  
 
   const aroonResult = calculateAroon(prices, 14);
+  
 
   const obv = calculateObv(prices);
+  
 
   const roc14 = calculateRoc(prices, 14);
+  
 
   const ichimoku = calculateIchimoku(prices, 9, 26, 52);
+  
 
   const parabolicSar = calculateParabolicSar(prices);
+  
 
   const client = await db.connect();
+
+  let inserted = 0;
 
   try {
     await client.query('BEGIN');
 
     await client.query(
       `
-        DELETE FROM market.daily_indicators
-        WHERE instrument_id = $1;
-      `,
+      DELETE FROM market.daily_indicators
+      WHERE instrument_id = $1;
+    `,
       [instrumentId]
     );
 
     for (let i = 0; i < prices.length; i++) {
+      // Check stop request periodically instead of querying the DB
+      // for every single row.
+      if (i % 100 === 0 && options.shouldStop) {
+        const shouldStop = await options.shouldStop();
+
+        if (shouldStop) {
+          console.warn(`[INDICATORS] ${instrumentId} - stop requested; rolling back transaction`);
+          await client.query('ROLLBACK');
+          return { instrumentId, processed: inserted, stopped: true };
+        }
+      }
+
       await client.query(
         `
-          INSERT INTO market.daily_indicators (
-            instrument_id,
-            trading_date,
+        INSERT INTO market.daily_indicators (
+          instrument_id,
+          trading_date,
 
-            rsi_14,
+          rsi_14,
 
-            macd_12_26,
-            macd_signal_9,
-            macd_histogram,
+          macd_12_26,
+          macd_signal_9,
+          macd_histogram,
 
-            bollinger_middle_20,
-            bollinger_upper_20,
-            bollinger_lower_20,
+          bollinger_middle_20,
+          bollinger_upper_20,
+          bollinger_lower_20,
 
-            atr_14,
+          atr_14,
 
-            stochastic_k_14,
-            stochastic_d_3,
+          stochastic_k_14,
+          stochastic_d_3,
 
-            adx_14,
-            plus_di_14,
-            minus_di_14,
+          adx_14,
+          plus_di_14,
+          minus_di_14,
 
-            cci_20,
+          cci_20,
 
-            williams_r_14,
+          williams_r_14,
 
-            mfi_14,
+          mfi_14,
 
-            aroon_up_14,
-            aroon_down_14,
+          aroon_up_14,
+          aroon_down_14,
 
-            obv,
-            roc_14,
+          obv,
+          roc_14,
 
-            ichimoku_tenkan_9,
-            ichimoku_kijun_26,
-            ichimoku_senkou_a,
-            ichimoku_senkou_b,
-            ichimoku_chikou_26,
+          ichimoku_tenkan_9,
+          ichimoku_kijun_26,
+          ichimoku_senkou_a,
+          ichimoku_senkou_b,
+          ichimoku_chikou_26,
 
-            parabolic_sar,
-            parabolic_sar_trend
-          )
-          VALUES (
-            $1, $2,
+          parabolic_sar,
+          parabolic_sar_trend
+        )
+        VALUES (
+          $1, $2,
 
-            $3,
+          $3,
 
-            $4, $5, $6,
+          $4, $5, $6,
 
-            $7, $8, $9,
+          $7, $8, $9,
 
-            $10,
+          $10,
 
-            $11, $12,
+          $11, $12,
 
-            $13, $14, $15,
+          $13, $14, $15,
 
-            $16,
+          $16,
 
-            $17,
+          $17,
 
-            $18,
+          $18,
 
-            $19, $20,
+          $19, $20,
 
-            $21, $22,
+          $21, $22,
 
-            $23, $24, $25, $26, $27,
+          $23, $24, $25, $26, $27,
 
-            $28, $29
-          );
-        `,
+          $28, $29
+        );
+      `,
         [
           instrumentId,
           prices[i].trading_date,
@@ -208,8 +253,10 @@ export async function calculateDailyIndicators(instrumentId: number) {
           parabolicSar.trend[i]
         ]
       );
-    }
 
+      inserted++;
+    }
+    console.log(`[INDICATORS] ${instrumentId} - calculations completed`);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -220,6 +267,7 @@ export async function calculateDailyIndicators(instrumentId: number) {
 
   return {
     instrumentId,
-    processed: prices.length
+    processed: inserted,
+    stopped: false
   };
 }

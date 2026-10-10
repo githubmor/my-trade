@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
     const job = await getActiveProcessingJob(jobType, targetId);
 
     return NextResponse.json({
-      job
+      ...job
     });
   } catch (error) {
     console.error('[MARKET API] Failed to get processing job:', error);
