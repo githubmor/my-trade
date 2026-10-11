@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { ProcessingJobControl } from '@/components/market/ProcessingJobControl';
 
 type Signal = {
-  id?: number;
+  id: number | string;
   trading_date: string;
   signal_code: string;
   signal_type: string;
@@ -18,6 +18,17 @@ type Signal = {
 type SignalsResponse = {
   instrumentId: number;
   rows: Signal[];
+  stats: {
+    bullish: number;
+    bearish: number;
+  };
+  signalCodes: string[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
 };
 
 const fetcher = async <T,>(url: string): Promise<T> => {
@@ -73,17 +84,27 @@ function getDirectionBadge(direction: number) {
 export default function SignalsPage() {
   const [instrumentId, setInstrumentId] = useState('110');
   const [selectedSignal, setSelectedSignal] = useState('ALL');
+  const [page, setPage] = useState(1);
 
-  const { data, error, isLoading } = useSWR<SignalsResponse>(
-    instrumentId ? `/api/analytics/signals/${instrumentId}` : null,
-    fetcher
+  const limit = 50;
+
+  const { data, error, isLoading, isValidating } = useSWR<SignalsResponse>(
+    instrumentId.trim() && /^\d+$/.test(instrumentId.trim())
+      ? `/api/analytics/signals/${instrumentId.trim()}?page=${page}&limit=${limit}`
+      : null,
+    fetcher,
+    {
+      keepPreviousData: false
+    }
   );
 
-  const rows = data?.rows ?? [];
+  const rows = useMemo(() => data?.rows ?? [], [data?.rows]);
+  const total = data?.pagination.total ?? 0;
+  const totalPages = data?.pagination.totalPages ?? 0;
 
-  const signalCodes = useMemo(() => {
-    return Array.from(new Set(rows.map((row) => row.signal_code))).sort();
-  }, [rows]);
+  const signalCodes = data?.signalCodes ?? [];
+  const bullishCount = data?.stats.bullish ?? 0;
+  const bearishCount = data?.stats.bearish ?? 0;
 
   const filteredRows = useMemo(() => {
     if (selectedSignal === 'ALL') {
@@ -95,9 +116,16 @@ export default function SignalsPage() {
 
   const latestRow = rows[0];
 
-  const bullishCount = rows.filter((row) => row.signal_direction > 0).length;
+  const handleInstrumentChange = (value: string) => {
+    setInstrumentId(value);
+    setPage(1);
+    setSelectedSignal('ALL');
+  };
 
-  const bearishCount = rows.filter((row) => row.signal_direction < 0).length;
+  const handleSignalChange = (signalCode: string) => {
+    setSelectedSignal(signalCode);
+    setPage(1);
+  };
 
   return (
     <section dir="rtl" className="space-y-6">
@@ -132,17 +160,17 @@ export default function SignalsPage() {
           <div className="stat rounded-2xl border border-base-300 bg-base-100 shadow-sm">
             <div className="stat-title">تعداد Signal</div>
 
-            <div className="stat-value text-2xl">
-              {isLoading ? '...' : rows.length.toLocaleString('en-US')}
-            </div>
+            <div className="stat-value text-2xl">{isLoading ? '...' : total.toLocaleString('en-US')}</div>
 
-            <div className="stat-desc">برای Instrument {instrumentId}</div>
+            <div className="stat-desc">برای Instrument {instrumentId || '—'}</div>
           </div>
 
           <div className="stat rounded-2xl border border-base-300 bg-base-100 shadow-sm">
             <div className="stat-title">Bullish</div>
 
-            <div className="stat-value text-2xl text-success">{bullishCount.toLocaleString('en-US')}</div>
+            <div className="stat-value text-2xl text-success">
+              {isLoading ? '...' : bullishCount.toLocaleString('en-US')}
+            </div>
 
             <div className="stat-desc">Signalهای صعودی</div>
           </div>
@@ -150,7 +178,9 @@ export default function SignalsPage() {
           <div className="stat rounded-2xl border border-base-300 bg-base-100 shadow-sm">
             <div className="stat-title">Bearish</div>
 
-            <div className="stat-value text-2xl text-error">{bearishCount.toLocaleString('en-US')}</div>
+            <div className="stat-value text-2xl text-error">
+              {isLoading ? '...' : bearishCount.toLocaleString('en-US')}
+            </div>
 
             <div className="stat-desc">Signalهای نزولی</div>
           </div>
@@ -158,7 +188,9 @@ export default function SignalsPage() {
           <div className="stat rounded-2xl border border-base-300 bg-base-100 shadow-sm">
             <div className="stat-title">آخرین تاریخ</div>
 
-            <div className="stat-value text-xl">{latestRow?.trading_date ?? '—'}</div>
+            <div className="stat-value text-xl">
+              {latestRow?.trading_date ? latestRow.trading_date.slice(0, 10) : '—'}
+            </div>
 
             <div className="stat-desc">آخرین Signal موجود</div>
           </div>
@@ -185,7 +217,7 @@ export default function SignalsPage() {
             <button
               type="button"
               className={`btn btn-sm ${selectedSignal === 'ALL' ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={() => setSelectedSignal('ALL')}
+              onClick={() => handleSignalChange('ALL')}
             >
               All
             </button>
@@ -195,7 +227,7 @@ export default function SignalsPage() {
                 key={code}
                 type="button"
                 className={`btn btn-sm ${selectedSignal === code ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setSelectedSignal(code)}
+                onClick={() => handleSignalChange(code)}
               >
                 {code}
               </button>
@@ -224,7 +256,8 @@ export default function SignalsPage() {
 
                 <input
                   value={instrumentId}
-                  onChange={(event) => setInstrumentId(event.target.value)}
+                  onChange={(event) => handleInstrumentChange(event.target.value)}
+                  inputMode="numeric"
                   className="input input-bordered input-sm w-32"
                   placeholder="110"
                 />
@@ -232,13 +265,21 @@ export default function SignalsPage() {
             </div>
           </div>
 
-          {isLoading ? (
+          {error ? (
+            <div className="p-10 text-center text-sm text-error">
+              دریافت اطلاعات با خطا مواجه شد. لطفاً اتصال دیتابیس و API را بررسی کنید.
+            </div>
+          ) : isLoading ? (
             <div className="flex justify-center py-12">
               <span className="loading loading-spinner loading-md" />
             </div>
+          ) : !instrumentId.trim() || !/^\d+$/.test(instrumentId.trim()) ? (
+            <div className="p-10 text-center text-sm text-base-content/50">
+              لطفاً یک Instrument ID معتبر وارد کنید.
+            </div>
           ) : !filteredRows.length ? (
             <div className="p-10 text-center text-sm text-base-content/50">
-              برای Instrument {instrumentId} Signalای پیدا نشد.
+              برای این صفحه و فیلتر انتخاب‌شده Signalای پیدا نشد.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -254,9 +295,9 @@ export default function SignalsPage() {
                 </thead>
 
                 <tbody>
-                  {filteredRows.map((row, index) => (
-                    <tr key={`${row.trading_date}-${row.signal_code}-${index}`}>
-                      <td className="font-mono text-xs">{row.trading_date}</td>
+                  {filteredRows.map((row) => (
+                    <tr key={row.id}>
+                      <td className="font-mono text-xs">{row.trading_date.slice(0, 10)}</td>
 
                       <td>
                         <span className="font-medium">{row.signal_code}</span>
@@ -280,12 +321,42 @@ export default function SignalsPage() {
             </div>
           )}
 
-          <div className="flex items-center justify-between border-t border-base-300 px-5 py-3 text-xs text-base-content/50">
-            <span>
-              Instrument: <strong className="text-base-content">{instrumentId}</strong>
-            </span>
+          {/* Pagination */}
+          <div className="flex flex-col gap-3 border-t border-base-300 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline"
+                disabled={page <= 1 || isLoading || isValidating}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+              >
+                صفحه قبل
+              </button>
 
-            <span>{filteredRows.length.toLocaleString('en-US')} رکورد</span>
+              <span className="text-sm">
+                صفحه {page.toLocaleString('fa-IR')} از {totalPages.toLocaleString('fa-IR')}
+              </span>
+
+              <button
+                type="button"
+                className="btn btn-sm btn-outline"
+                disabled={page >= totalPages || isLoading || isValidating}
+                onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+              >
+                صفحه بعد
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/50">
+              <span>
+                Instrument: <strong className="text-base-content">{instrumentId || '—'}</strong>
+              </span>
+
+              <span>
+                {filteredRows.length.toLocaleString('fa-IR')} رکورد در این صفحه از مجموع{' '}
+                {total.toLocaleString('fa-IR')} رکورد
+              </span>
+            </div>
           </div>
         </div>
       </div>
