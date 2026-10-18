@@ -2,10 +2,28 @@ import { NextResponse } from 'next/server';
 
 import { createImportRun, getActiveImportRun, transitionImportRun } from '@/lib/raw/import-runs.repository';
 
-import { createAllImportRunItems, getImportRunItemCount } from '@/lib/raw/import-run-items.repository';
+import {
+  createAllImportRunItems,
+  createStockAndFundImportRunItems,
+  getImportRunItemCount
+} from '@/lib/raw/import-run-items.repository';
 
-export async function POST() {
+type InstrumentScope = 'all' | 'stocks_and_funds';
+
+export async function POST(request: Request) {
   try {
+    let scope: InstrumentScope = 'stocks_and_funds';
+
+    try {
+      const body = await request.json();
+
+      if (body?.scope === 'all' || body?.scope === 'stocks_and_funds') {
+        scope = body.scope;
+      }
+    } catch {
+      // درخواست بدون بدنه به‌صورت پیش‌فرض سهام و صندوق‌ها را انتخاب می‌کند.
+    }
+
     const activeRun = await getActiveImportRun();
 
     if (activeRun) {
@@ -24,7 +42,11 @@ export async function POST() {
       importType: 'historical_daily_prices'
     });
 
-    await createAllImportRunItems(runId);
+    if (scope === 'all') {
+      await createAllImportRunItems(runId);
+    } else {
+      await createStockAndFundImportRunItems(runId);
+    }
 
     const itemCount = await getImportRunItemCount(runId);
 
@@ -34,7 +56,9 @@ export async function POST() {
       return NextResponse.json({
         runId,
         status: 'nothing_to_import',
-        action: 'nothing_to_import'
+        action: 'nothing_to_import',
+        scope,
+        totalInstruments: 0
       });
     }
 
@@ -45,6 +69,7 @@ export async function POST() {
         runId,
         status,
         action: 'reimport_started',
+        scope,
         totalInstruments: itemCount
       },
       { status: 202 }

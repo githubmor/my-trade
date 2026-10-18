@@ -1,11 +1,29 @@
 import { NextResponse } from 'next/server';
 
 import { getActiveImportRun, transitionImportRun } from '@/lib/raw/import-runs.repository';
+import {
+  createAllImportRunItems,
+  createStockAndFundImportRunItems,
+  createMissingStockAndFundImportRunItems
+} from '@/lib/raw/import-run-items.repository';
+import { createImportRun } from '@/lib/raw/import-runs.repository';
 
-import { TsetmcHistoricalImporter } from '@/lib/importers/historical-data.importer';
+type InstrumentScope = 'all' | 'stocks_and_funds';
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
+    let scope: InstrumentScope = 'stocks_and_funds';
+
+    try {
+      const body = await request.json();
+
+      if (body?.scope === 'all' || body?.scope === 'stocks_and_funds') {
+        scope = body.scope;
+      }
+    } catch {
+      // درخواست بدون بدنه نیز به‌صورت پیش‌فرض سهام و صندوق‌ها را انتخاب می‌کند.
+    }
+
     const activeRun = await getActiveImportRun();
 
     if (activeRun) {
@@ -44,16 +62,24 @@ export async function POST() {
       }
     }
 
-    const importer = new TsetmcHistoricalImporter();
+    const runId = await createImportRun({
+      source: 'tsetmc',
+      importType: 'historical_daily_prices'
+    });
 
-    const runId = await importer.createRun();
+    if (scope === 'all') {
+      await createAllImportRunItems(runId);
+    } else {
+      await createMissingStockAndFundImportRunItems(runId);
+    }
 
     await transitionImportRun(runId, 'start');
 
     return NextResponse.json(
       {
         status: 'running',
-        runId
+        runId,
+        scope
       },
       { status: 202 }
     );

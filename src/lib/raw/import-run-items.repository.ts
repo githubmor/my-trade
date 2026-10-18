@@ -22,8 +22,6 @@ export async function createImportRunItems(importRunId: number) {
   );
 }
 
-
-
 export async function getPendingImportRunItems(importRunId: number, limit: number) {
   const result = await db.query<{
     id: number;
@@ -146,4 +144,47 @@ export async function getImportRunItemCount(importRunId: number): Promise<number
   );
 
   return Number(result.rows[0]?.count ?? 0);
+}
+
+export async function createStockAndFundImportRunItems(importRunId: number) {
+  await db.query(
+    `
+      INSERT INTO raw.import_run_items (
+        import_run_id,
+        instrument_id
+      )
+      SELECT
+        $1,
+        id
+      FROM market.instruments
+      WHERE source = 'tsetmc'
+        AND instrument_type IN ('stock', 'fund')
+      ON CONFLICT (import_run_id, instrument_id)
+      DO NOTHING;
+    `,
+    [importRunId]
+  );
+}
+
+export async function createMissingStockAndFundImportRunItems(importRunId: number) {
+  await db.query(
+    `
+      INSERT INTO raw.import_run_items (
+        import_run_id,
+        instrument_id
+      )
+      SELECT
+        $1,
+        i.id
+      FROM market.instruments i
+      LEFT JOIN market.instrument_latest_data ild
+        ON ild.instrument_id = i.id
+      WHERE i.source = 'tsetmc'
+        AND i.instrument_type IN ('stock', 'fund')
+        AND ild.instrument_id IS NULL
+      ON CONFLICT (import_run_id, instrument_id)
+      DO NOTHING;
+    `,
+    [importRunId]
+  );
 }
