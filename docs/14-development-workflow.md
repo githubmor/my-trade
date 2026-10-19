@@ -46,6 +46,12 @@
 docker exec investment-postgres psql -U investment -d investment -c "SELECT ...;"
 ```
 
+فایل‌های تغییر Schema در `infrastructure/migrations/` نسخه‌بندی می‌شوند و script خودکار migration در `package.json` تعریف نشده است. پیش از اجرای migration، دیتابیس هدف و اثر/قابلیت بازگشت آن را بررسی کن. نمونه اجرای migration تعدیل در PowerShell:
+
+```powershell
+Get-Content -Raw infrastructure/migrations/20261019_adjustment_event_idempotency.sql | docker exec -i investment-postgres psql -v ON_ERROR_STOP=1 -U investment -d investment
+```
+
 پیش از تغییر Schema یا نوشتن Query مؤثر، ستون‌ها، نوع داده، Constraintها، Indexها، داده‌های مرتبط و مصرف‌کنندگان کد را به‌اندازهٔ نیاز بررسی کن. دستورهای تغییردهنده یا مخرب مانند `UPDATE`، `DELETE`، `TRUNCATE` و تغییر Schema نیازمند بررسی دامنه و امکان بازیابی‌اند؛ بدون مجوز روشن کاربر اجرا نشوند. اعتبارنامه یا دادهٔ حساس را در مستندات و خروجی ثبت نکن.
 
 ## قواعد خاص پروژه

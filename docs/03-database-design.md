@@ -458,7 +458,7 @@ erDiagram
 | `raw_payload` | jsonb | رکورد خام رویداد |
 | `created_at`, `updated_at` | timestamptz | زمان ایجاد و به‌روزرسانی |
 
-`instrument_id` و `source_record_id` کلید خارجی‌اند. کلید یکتا `(instrument_id, event_date, adjusted_close, unadjusted_close)` و ایندکس جست‌وجو `(instrument_id, event_date)` است.
+`instrument_id` و `source_record_id` کلید خارجی‌اند. کلید یکتا `(instrument_id, event_date, adjusted_close, unadjusted_close)` با `NULLS NOT DISTINCT` تعریف شده است؛ بنابراین مقادیر `NULL` نیز در تشخیص رویداد تکراری یکسان محسوب می‌شوند. ایندکس جست‌وجو `(instrument_id, event_date)` است. در محیط‌های موجود، تغییر از طریق `infrastructure/migrations/20261019_adjustment_event_idempotency.sql` اعمال می‌شود.
 
 ### 5.14. `market.instrument_share_changes`
 
@@ -474,7 +474,7 @@ erDiagram
 | `raw_payload` | jsonb | رکورد خام رویداد |
 | `created_at`, `updated_at` | timestamptz | زمان ایجاد و به‌روزرسانی |
 
-`instrument_id` و `source_record_id` کلید خارجی‌اند. کلید یکتا `(instrument_id, event_date, number_of_shares_old, number_of_shares_new)` و ایندکس جست‌وجو `(instrument_id, event_date)` است.
+`instrument_id` و `source_record_id` کلید خارجی‌اند. کلید یکتا `(instrument_id, event_date, number_of_shares_old, number_of_shares_new)` با `NULLS NOT DISTINCT` تعریف شده است؛ بنابراین مقادیر `NULL` نیز در تشخیص رویداد تکراری یکسان محسوب می‌شوند. ایندکس جست‌وجو `(instrument_id, event_date)` است. در محیط‌های موجود، تغییر از طریق `infrastructure/migrations/20261019_adjustment_event_idempotency.sql` اعمال می‌شود.
 
 ### 5.15. `market.backtest_runs`
 

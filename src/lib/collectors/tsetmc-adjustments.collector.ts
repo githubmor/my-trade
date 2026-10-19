@@ -85,7 +85,7 @@ export async function collectTsetmcAdjustments(params: {
 
   if (log) {
     console.log(
-      `[TSETMC-ADJUSTMENTS] Received price adjustments=${result.priceAdjustments.received}, share changes=${result.shareChanges.received}`
+      `[TSETMC-ADJUSTMENTS] Price adjustments received=${result.priceAdjustments.received}, stored=${result.priceAdjustments.stored}; share changes received=${result.shareChanges.received}, stored=${result.shareChanges.stored}`
     );
     console.log('[TSETMC-ADJUSTMENTS] Completed:', JSON.stringify(result, null, 2));
   }

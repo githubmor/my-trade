@@ -131,9 +131,9 @@ export async function storeTsetmcPriceAdjustments(params: {
     const adjustedClose = toNumeric(record.pClosing);
     const unadjustedClose = toNumeric(record.pClosingNotAdjusted);
 
-    await db.query(
+    const result = await db.query(
       `
-        INSERT INTO market.tsetmc_price_adjustments (
+        INSERT INTO market.tsetmc_price_adjustments AS current (
           instrument_id,
           event_date,
           adjusted_close,
@@ -154,6 +154,8 @@ export async function storeTsetmcPriceAdjustments(params: {
           source_record_id = EXCLUDED.source_record_id,
           raw_payload = EXCLUDED.raw_payload,
           updated_at = now()
+        WHERE (current.corporate_type_code, current.raw_payload)
+          IS DISTINCT FROM (EXCLUDED.corporate_type_code, EXCLUDED.raw_payload)
       `,
       [
         instrumentId,
@@ -166,7 +168,7 @@ export async function storeTsetmcPriceAdjustments(params: {
       ]
     );
 
-    stored++;
+    stored += result.rowCount ?? 0;
   }
 
   return {
@@ -199,9 +201,9 @@ export async function storeTsetmcShareChanges(params: {
     const oldShares = toNumeric(record.numberOfShareOld);
     const newShares = toNumeric(record.numberOfShareNew);
 
-    await db.query(
+    const result = await db.query(
       `
-        INSERT INTO market.instrument_share_changes (
+        INSERT INTO market.instrument_share_changes AS current (
           instrument_id,
           event_date,
           number_of_shares_old,
@@ -220,11 +222,12 @@ export async function storeTsetmcShareChanges(params: {
           source_record_id = EXCLUDED.source_record_id,
           raw_payload = EXCLUDED.raw_payload,
           updated_at = now()
+        WHERE current.raw_payload IS DISTINCT FROM EXCLUDED.raw_payload
       `,
       [instrumentId, eventDate, oldShares, newShares, rawSourceRecordId, JSON.stringify(record)]
     );
 
-    stored++;
+    stored += result.rowCount ?? 0;
   }
 
   return {
