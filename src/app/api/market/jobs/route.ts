@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   createProcessingJob,
   getActiveProcessingJob,
+  getLatestProcessingJob,
   type ProcessingJobType
 } from '@/lib/market/worker/job.repository';
 
@@ -112,11 +113,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const job = await getActiveProcessingJob(jobType, targetId);
+    const job = (await getActiveProcessingJob(jobType, targetId)) ??
+      (await getLatestProcessingJob(jobType, targetId));
 
-    return NextResponse.json({
-      ...job
-    });
+    return NextResponse.json(job);
   } catch (error) {
     console.error('[MARKET API] Failed to get processing job:', error);
 

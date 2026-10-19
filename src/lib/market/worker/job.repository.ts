@@ -116,6 +116,25 @@ export async function getActiveProcessingJob(
   return result.rows[0] ? mapJob(result.rows[0]) : null;
 }
 
+export async function getLatestProcessingJob(
+  jobType: ProcessingJobType,
+  targetId: number | null = null
+): Promise<ProcessingJob | null> {
+  const result = await db.query<ProcessingJobRow>(
+    `
+      SELECT *
+      FROM market.processing_jobs
+      WHERE job_type = $1
+        AND COALESCE(target_id, 0) = COALESCE($2, 0)
+      ORDER BY created_at DESC
+      LIMIT 1
+    `,
+    [jobType, targetId]
+  );
+
+  return result.rows[0] ? mapJob(result.rows[0]) : null;
+}
+
 export async function getProcessingJobById(jobId: number): Promise<ProcessingJob | null> {
   const result = await db.query<ProcessingJobRow>(
     `

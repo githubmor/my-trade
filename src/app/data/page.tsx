@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 
 import HistoricalBackfillControl from '@/components/data-foundation/HistoricalBackfillControl';
 import InstrumentsTable from '@/components/data-foundation/InstrumentsTable';
@@ -10,7 +11,6 @@ import DailyMarketUpdate from '@/components/data-foundation/DailyMarketUpdate';
 import IndicatorsPage from '@/components/indicators/IndicatorsPage';
 import StrategiesPage from '@/components/strategy/StrategiesPage';
 import SignalsPage from '@/components/signals/SignalsPage';
-import { ProcessingJobControl } from '@/components/market/ProcessingJobControl';
 
 type MainTab = 'data-foundation' | 'indicators' | 'signals' | 'strategies';
 
@@ -181,11 +181,18 @@ export default function DataPage() {
               </div>
             </div>
 
-            <ProcessingJobControl
-              jobType="TSETMC_ADJUSTMENTS"
-              title="Price Adjustments and Share Changes"
-              description="دریافت رویدادهای تعدیل قیمت و تغییر تعداد سهام برای سهام عادی شرکت‌ها و صندوق‌ها و ذخیره در جداول market. این پردازش پس‌زمینه و قابل توقف است."
-            />
+            <Link
+              href="/data/adjustments"
+              className="flex flex-col gap-2 rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm transition hover:border-info hover:shadow-md md:flex-row md:items-center md:justify-between"
+            >
+              <div>
+                <h3 className="font-semibold">رویدادهای تعدیل قیمت و تغییر سهام</h3>
+                <p className="mt-1 text-sm text-base-content/60">
+                  مدیریت دریافت رویدادهای TSETMC در صفحه‌ای مستقل از تاریخچه و به‌روزرسانی روزانه
+                </p>
+              </div>
+              <span className="btn btn-outline btn-info btn-sm">مدیریت دریافت رویدادها ←</span>
+            </Link>
 
             {/* Data Tabs */}
             <div className="rounded-2xl border border-base-300 bg-base-100 shadow-sm">

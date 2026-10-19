@@ -4,6 +4,70 @@ import type { TsetmcRawPriceAdjustment, TsetmcRawShareChange } from '@/lib/sourc
 
 const SOURCE = 'tsetmc';
 
+export interface TsetmcAdjustmentInstrumentOption {
+  id: number;
+  sourceId: string;
+  symbol: string | null;
+  name: string | null;
+  instrumentType: string;
+  priceAdjustmentCount: number;
+  shareChangeCount: number;
+}
+
+export async function searchTsetmcAdjustmentInstruments(query: string): Promise<TsetmcAdjustmentInstrumentOption[]> {
+  const result = await db.query<{
+    id: string;
+    source_id: string;
+    symbol: string | null;
+    name: string | null;
+    instrument_type: string;
+    price_adjustment_count: string;
+    share_change_count: string;
+  }>(
+    `
+      SELECT
+        i.id,
+        i.source_id,
+        i.symbol,
+        i.name,
+        i.instrument_type,
+        (
+          SELECT count(*)
+          FROM market.tsetmc_price_adjustments pa
+          WHERE pa.instrument_id = i.id
+        ) AS price_adjustment_count,
+        (
+          SELECT count(*)
+          FROM market.instrument_share_changes sc
+          WHERE sc.instrument_id = i.id
+        ) AS share_change_count
+      FROM market.instruments i
+      WHERE i.source = $1
+        AND (
+          i.symbol ILIKE $2
+          OR i.name ILIKE $2
+          OR i.source_id = $3
+        )
+      ORDER BY
+        CASE WHEN i.symbol ILIKE $2 THEN 0 ELSE 1 END,
+        i.symbol NULLS LAST,
+        i.id
+      LIMIT 30
+    `,
+    [SOURCE, `%${query}%`, query]
+  );
+
+  return result.rows.map((row) => ({
+    id: Number(row.id),
+    sourceId: row.source_id,
+    symbol: row.symbol,
+    name: row.name,
+    instrumentType: row.instrument_type,
+    priceAdjustmentCount: Number(row.price_adjustment_count),
+    shareChangeCount: Number(row.share_change_count)
+  }));
+}
+
 export interface StoreResult {
   received: number;
   stored: number;
