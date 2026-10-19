@@ -25,9 +25,11 @@ export default function MarketAppShell({ children }: { children: React.ReactNode
   return (
     <>
       <header className="sticky top-0 z-50 border-b border-slate-800 bg-slate-950/95 text-white shadow-lg shadow-slate-950/10 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1440px] items-center gap-5 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-360 items-center gap-5 px-4 py-3 sm:px-6">
           <Link href="/" className="flex shrink-0 items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-300 to-blue-500 text-lg font-black text-slate-950 shadow-lg shadow-cyan-500/15">M</span>
+            <span className="flex size-10 items-center justify-center rounded-xl bg-linear-to-br from-cyan-300 to-blue-500 text-lg font-black text-slate-950 shadow-lg shadow-cyan-500/15">
+              M
+            </span>
             <span className="hidden sm:block">
               <span className="block text-sm font-bold tracking-wide">MY TRADE</span>
               <span className="block text-[10px] tracking-[0.18em] text-slate-400">MARKET INTELLIGENCE</span>
@@ -36,7 +38,10 @@ export default function MarketAppShell({ children }: { children: React.ReactNode
 
           <div className="hidden h-8 w-px bg-white/10 lg:block" />
 
-          <nav aria-label="ناوبری اصلی" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-none">
+          <nav
+            aria-label="ناوبری اصلی"
+            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-none"
+          >
             {navigation.map((item) => {
               const active = isActive(item.href);
               return (
