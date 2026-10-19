@@ -3,7 +3,6 @@ import { NextResponse } from 'next/server';
 import { getActiveImportRun, transitionImportRun } from '@/lib/raw/import-runs.repository';
 import {
   createAllImportRunItems,
-  createStockAndFundImportRunItems,
   createMissingStockAndFundImportRunItems
 } from '@/lib/raw/import-run-items.repository';
 import { createImportRun } from '@/lib/raw/import-runs.repository';
