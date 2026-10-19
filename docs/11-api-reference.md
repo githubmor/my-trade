@@ -65,7 +65,9 @@ src/app/api/
 
 پارامترهای query، فیلترها، صفحه‌بندی و ساختار پاسخ هر endpoint باید از Route Handler مربوطه استخراج شوند.
 
-Endpoint `GET /api/market/adjustments/instruments?q={query}` برای جست‌وجوی نماد TSETMC در کنترل دریافت تعدیل استفاده می‌شود. عبارت جست‌وجو کمتر از دو نویسه، آرایه خالی می‌دهد؛ پاسخ محدود به ۳۰ مورد است و برای هر نماد تعداد رویدادهای قیمت و تغییر سهام ذخیره‌شده را نیز برمی‌گرداند.
+`GET /api/market/adjustments/instruments?q={query}&status={status}&page={page}` فهرست نمادهای TSETMC را با صفحه‌های ۵۰تایی (حداکثر ۱۰۰) برمی‌گرداند. `q` اختیاری است و وضعیت یکی از `ALL`, `NOT_CHECKED`, `HAS_ADJUSTMENTS`, `NO_ADJUSTMENTS`, `ERROR` است. پاسخ شامل `items`, `total`, `page` و `pageSize` است؛ وضعیت آخرین دریافت از `market.instrument_adjustment_sync_status` و تعداد رویدادها از جداول تعدیل محاسبه می‌شود.
+
+`GET /api/market/adjustments/instruments/{instrumentId}` رویدادهای تعدیل قیمت و تغییر تعداد سهام نماد انتخاب‌شده را همراه با مشخصات نماد بازمی‌گرداند.
 
 Endpointهای `GET` و `POST /api/market/jobs` ایجاد و مشاهده Jobهای پردازشی را انجام می‌دهند. برای `TSETMC_ADJUSTMENTS`، `targetId: null` دامنه پیش‌فرض سهام و صندوق‌ها را اجرا می‌کند و شناسه داخلی نماد در `targetId` اجرای هدف‌دار را مشخص می‌کند. `GET` ابتدا Job فعال و در نبود آن آخرین Job همان نوع و دامنه را برمی‌گرداند تا UI نتیجه اجرا را پس از پایان نیز نمایش دهد.
 

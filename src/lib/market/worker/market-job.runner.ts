@@ -8,6 +8,7 @@ import {
 } from './job.repository';
 
 import { collectTsetmcAdjustments } from '@/lib/collectors/tsetmc-adjustments.collector';
+import { recordTsetmcAdjustmentSync } from '@/lib/market/tsetmc-adjustments.repository';
 import { collectCodalNotices } from '@/lib/collectors/codal-notices.collector';
 import { db } from '@/lib/db';
 
@@ -167,6 +168,11 @@ async function runTsetmcAdjustmentsJob(job: ProcessingJob): Promise<void> {
       }
     } catch (error) {
       summary.failed++;
+      await recordTsetmcAdjustmentSync({
+        instrumentId: instrument.instrumentId,
+        status: 'ERROR',
+        error: error instanceof Error ? error.message : String(error)
+      }).catch((statusError) => console.error('[TSETMC-ADJUSTMENTS] Failed to persist instrument status', statusError));
       console.error('[TSETMC-ADJUSTMENTS] Instrument collection failed', {
         instrumentId: instrument.instrumentId,
         error: error instanceof Error ? error.message : String(error)

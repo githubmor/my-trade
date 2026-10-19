@@ -24,6 +24,16 @@ interface InstrumentOption {
   instrumentType: string;
   priceAdjustmentCount: number;
   shareChangeCount: number;
+  syncStatus: 'NOT_CHECKED' | 'HAS_ADJUSTMENTS' | 'NO_ADJUSTMENTS' | 'ERROR';
+  lastAttemptAt: string | null;
+  lastError: string | null;
+}
+
+interface InstrumentList { items: InstrumentOption[]; total: number; page: number; pageSize: number }
+interface AdjustmentDetails {
+  instrument: { id: number; source_id: string; symbol: string | null; name: string | null };
+  priceAdjustments: Array<{ id: string; event_date: string; adjusted_close: string | null; unadjusted_close: string | null; corporate_type_code: string | null }>;
+  shareChanges: Array<{ id: string; event_date: string; number_of_shares_old: string | null; number_of_shares_new: string | null }>;
 }
 
 type Scope = 'stocks_and_funds' | 'instrument';
@@ -64,6 +74,9 @@ export default function TsetmcAdjustmentsControl() {
   const [isStarting, setIsStarting] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [listSearch, setListSearch] = useState('');
+  const [listFilter, setListFilter] = useState('ALL');
+  const [listPage, setListPage] = useState(1);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
@@ -85,6 +98,15 @@ export default function TsetmcAdjustmentsControl() {
   const { data: job, mutate } = useSWR<ProcessingJob | null>(jobQuery, fetcher, {
     refreshInterval: (latest) => latest && ['CREATED', 'RUNNING', 'STOP_REQUESTED'].includes(latest.status) ? 2000 : 0,
     revalidateOnFocus: false
+  });
+
+  const listKey = `/api/market/adjustments/instruments?${new URLSearchParams({ q: listSearch.trim(), status: listFilter, page: String(listPage) })}`;
+  const { data: instrumentList, isLoading: listLoading } = useSWR<InstrumentList>(listKey, fetcher, {
+    refreshInterval: () => active ? 5000 : 0
+  });
+  const detailKey = selected ? `/api/market/adjustments/instruments/${selected.id}` : null;
+  const { data: details, isLoading: detailsLoading } = useSWR<AdjustmentDetails>(detailKey, fetcher, {
+    refreshInterval: () => active ? 5000 : 0
   });
 
   const active = Boolean(job && ['CREATED', 'RUNNING', 'STOP_REQUESTED'].includes(job.status));
@@ -128,6 +150,7 @@ export default function TsetmcAdjustmentsControl() {
   }
 
   return (
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
     <section className="card border border-base-300 bg-base-100 shadow-sm">
       <div className="card-body gap-5 p-5">
         <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -231,5 +254,45 @@ export default function TsetmcAdjustmentsControl() {
         </div>
       </div>
     </section>
+
+    <aside className="card border border-base-300 bg-base-100 shadow-sm">
+      <div className="card-body gap-4 p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="card-title text-base">وضعیت نمادها</h2>
+            <p className="text-xs text-base-content/60">وضعیت دریافت و رویدادهای هر نماد؛ برای دیدن جزئیات انتخاب کن.</p>
+          </div>
+          <span className="badge badge-ghost">{(instrumentList?.total ?? 0).toLocaleString('fa-IR')} نماد</span>
+        </div>
+        <input className="input input-bordered w-full" value={listSearch} onChange={event => { setListSearch(event.target.value); setListPage(1); }} placeholder="جست‌وجوی نماد یا نام" aria-label="جست‌وجوی فهرست نمادها" />
+        <div className="flex flex-wrap gap-2">
+          {[['ALL', 'همه'], ['HAS_ADJUSTMENTS', 'دارای تعدیل'], ['NO_ADJUSTMENTS', 'بدون تعدیل'], ['ERROR', 'خطا'], ['NOT_CHECKED', 'بررسی‌نشده']].map(([value, label]) => (
+            <button type="button" key={value} onClick={() => { setListFilter(value); setListPage(1); }} className={`btn btn-xs ${listFilter === value ? 'btn-primary' : 'btn-ghost'}`}>{label}</button>
+          ))}
+        </div>
+        {listLoading && <p className="py-6 text-center text-sm text-base-content/60">در حال بارگذاری فهرست…</p>}
+        <div className="max-h-[26rem] overflow-y-auto rounded-box border border-base-300">
+          {instrumentList?.items.map(item => (
+            <button type="button" key={item.id} onClick={() => { setSelected(item); setScope('instrument'); setSearch(`${item.symbol ?? ''} — ${item.name ?? ''}`); }} className={`flex w-full items-center justify-between gap-3 border-b border-base-200 p-3 text-right last:border-0 hover:bg-base-200 ${selected?.id === item.id ? 'bg-primary/10' : ''}`}>
+              <span className="min-w-0"><strong className="block truncate">{item.symbol ?? item.sourceId}</strong><span className="block truncate text-xs text-base-content/60">{item.name ?? item.instrumentType}</span></span>
+              <span className="shrink-0 text-left"><span className={`badge badge-sm ${item.syncStatus === 'ERROR' ? 'badge-error' : item.syncStatus === 'HAS_ADJUSTMENTS' ? 'badge-success' : item.syncStatus === 'NO_ADJUSTMENTS' ? 'badge-ghost' : 'badge-warning'}`}>{item.syncStatus === 'ERROR' ? 'خطا' : item.syncStatus === 'HAS_ADJUSTMENTS' ? 'دارای تعدیل' : item.syncStatus === 'NO_ADJUSTMENTS' ? 'بدون تعدیل' : 'بررسی‌نشده'}</span><span className="mt-1 block text-[11px] text-base-content/60">تعدیل {item.priceAdjustmentCount.toLocaleString('fa-IR')} · سهام {item.shareChangeCount.toLocaleString('fa-IR')}</span></span>
+            </button>
+          ))}
+          {!listLoading && instrumentList?.items.length === 0 && <p className="p-6 text-center text-sm text-base-content/60">نمادی با این فیلتر پیدا نشد.</p>}
+        </div>
+        {instrumentList && instrumentList.total > instrumentList.pageSize && <div className="flex items-center justify-between text-sm"><button className="btn btn-ghost btn-sm" disabled={listPage <= 1} onClick={() => setListPage(page => page - 1)}>قبلی</button><span>{listPage.toLocaleString('fa-IR')} از {Math.ceil(instrumentList.total / instrumentList.pageSize).toLocaleString('fa-IR')}</span><button className="btn btn-ghost btn-sm" disabled={listPage >= Math.ceil(instrumentList.total / instrumentList.pageSize)} onClick={() => setListPage(page => page + 1)}>بعدی</button></div>}
+
+        {selected && <section className="mt-2 space-y-4 border-t border-base-300 pt-4">
+          <div className="flex items-center justify-between"><h3 className="font-semibold">{selected.symbol ?? selected.sourceId} <span className="font-normal text-base-content/60">· رویدادها</span></h3><button className="btn btn-ghost btn-xs" onClick={() => setSelected(null)}>بستن جزئیات</button></div>
+          {selected.lastError && <div className="alert alert-error py-2 text-xs"><span>آخرین خطا: {selected.lastError}</span></div>}
+          {detailsLoading && <p className="text-sm text-base-content/60">در حال دریافت جزئیات…</p>}
+          {details && <>
+            <div><h4 className="mb-2 text-sm font-medium">تعدیل‌های قیمت ({details.priceAdjustments.length.toLocaleString('fa-IR')})</h4><div className="max-h-52 overflow-auto rounded-box border border-base-300"><table className="table table-sm"><thead><tr><th>تاریخ</th><th>قیمت تعدیل‌شده</th><th>قیمت بدون تعدیل</th><th>نوع</th></tr></thead><tbody>{details.priceAdjustments.map(event => <tr key={event.id}><td>{new Date(event.event_date).toLocaleDateString('fa-IR')}</td><td>{event.adjusted_close ?? '—'}</td><td>{event.unadjusted_close ?? '—'}</td><td>{event.corporate_type_code ?? '—'}</td></tr>)}{details.priceAdjustments.length === 0 && <tr><td colSpan={4} className="text-center text-base-content/50">رویداد تعدیل قیمتی ثبت نشده است.</td></tr>}</tbody></table></div></div>
+            <div><h4 className="mb-2 text-sm font-medium">تغییر تعداد سهام ({details.shareChanges.length.toLocaleString('fa-IR')})</h4><div className="max-h-44 overflow-auto rounded-box border border-base-300"><table className="table table-sm"><thead><tr><th>تاریخ</th><th>سهام قبل</th><th>سهام بعد</th></tr></thead><tbody>{details.shareChanges.map(event => <tr key={event.id}><td>{new Date(event.event_date).toLocaleDateString('fa-IR')}</td><td>{event.number_of_shares_old ?? '—'}</td><td>{event.number_of_shares_new ?? '—'}</td></tr>)}{details.shareChanges.length === 0 && <tr><td colSpan={3} className="text-center text-base-content/50">تغییر سهامی ثبت نشده است.</td></tr>}</tbody></table></div></div>
+          </>}
+        </section>}
+      </div>
+    </aside>
+    </div>
   );
 }

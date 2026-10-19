@@ -12,9 +12,22 @@ export interface TsetmcAdjustmentInstrumentOption {
   instrumentType: string;
   priceAdjustmentCount: number;
   shareChangeCount: number;
+  syncStatus: 'NOT_CHECKED' | 'HAS_ADJUSTMENTS' | 'NO_ADJUSTMENTS' | 'ERROR';
+  lastAttemptAt: string | null;
+  lastError: string | null;
 }
 
-export async function searchTsetmcAdjustmentInstruments(query: string): Promise<TsetmcAdjustmentInstrumentOption[]> {
+export async function listTsetmcAdjustmentInstruments(params: {
+  query?: string;
+  status?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<{ items: TsetmcAdjustmentInstrumentOption[]; total: number; page: number; pageSize: number }> {
+  const query = params.query?.trim() ?? '';
+  const status = params.status ?? 'ALL';
+  const page = Math.max(1, params.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 50));
+  const offset = (page - 1) * pageSize;
   const result = await db.query<{
     id: string;
     source_id: string;
@@ -23,14 +36,22 @@ export async function searchTsetmcAdjustmentInstruments(query: string): Promise<
     instrument_type: string;
     price_adjustment_count: string;
     share_change_count: string;
+    sync_status: string | null;
+    last_attempt_at: Date | null;
+    last_error: string | null;
+    total_count: string;
   }>(
     `
-      SELECT
+      WITH instrument_state AS (
+        SELECT
         i.id,
         i.source_id,
         i.symbol,
         i.name,
         i.instrument_type,
+        s.status AS sync_status,
+        s.last_attempt_at,
+        s.last_error,
         (
           SELECT count(*)
           FROM market.tsetmc_price_adjustments pa
@@ -42,30 +63,73 @@ export async function searchTsetmcAdjustmentInstruments(query: string): Promise<
           WHERE sc.instrument_id = i.id
         ) AS share_change_count
       FROM market.instruments i
+      LEFT JOIN market.instrument_adjustment_sync_status s ON s.instrument_id = i.id
       WHERE i.source = $1
-        AND (
+        AND ($2 = '' OR (
           i.symbol ILIKE $2
           OR i.name ILIKE $2
           OR i.source_id = $3
-        )
+        ))
+      ), classified AS (
+        SELECT *, CASE
+          WHEN sync_status = 'ERROR' THEN 'ERROR'
+          WHEN price_adjustment_count::int > 0 OR share_change_count::int > 0 THEN 'HAS_ADJUSTMENTS'
+          WHEN sync_status = 'SUCCESS' THEN 'NO_ADJUSTMENTS'
+          ELSE 'NOT_CHECKED'
+        END AS display_status
+        FROM instrument_state
+      )
+      SELECT *, count(*) OVER() AS total_count
+      FROM classified
+      WHERE $4 = 'ALL' OR display_status = $4
       ORDER BY
-        CASE WHEN i.symbol ILIKE $2 THEN 0 ELSE 1 END,
-        i.symbol NULLS LAST,
-        i.id
-      LIMIT 30
+        CASE WHEN $2 <> '' AND symbol ILIKE $2 THEN 0 ELSE 1 END,
+        symbol NULLS LAST, id
+      LIMIT $5 OFFSET $6
     `,
-    [SOURCE, `%${query}%`, query]
+    [SOURCE, query ? `%${query}%` : '', query, status, pageSize, offset]
   );
 
-  return result.rows.map((row) => ({
+  const items = result.rows.map((row) => ({
     id: Number(row.id),
     sourceId: row.source_id,
     symbol: row.symbol,
     name: row.name,
     instrumentType: row.instrument_type,
     priceAdjustmentCount: Number(row.price_adjustment_count),
-    shareChangeCount: Number(row.share_change_count)
+    shareChangeCount: Number(row.share_change_count),
+    syncStatus: row.sync_status === 'ERROR' ? 'ERROR' as const
+      : Number(row.price_adjustment_count) > 0 || Number(row.share_change_count) > 0 ? 'HAS_ADJUSTMENTS' as const
+      : row.sync_status === 'SUCCESS' ? 'NO_ADJUSTMENTS' as const : 'NOT_CHECKED' as const,
+    lastAttemptAt: row.last_attempt_at?.toISOString() ?? null,
+    lastError: row.last_error
   }));
+  return { items, total: result.rows[0] ? Number(result.rows[0].total_count) : 0, page, pageSize };
+}
+
+export async function getTsetmcInstrumentAdjustments(instrumentId: number) {
+  const instrument = await db.query<{ id: string; source_id: string; symbol: string | null; name: string | null }>(
+    `SELECT id, source_id, symbol, name FROM market.instruments WHERE id = $1 AND source = $2`, [instrumentId, SOURCE]
+  );
+  if (!instrument.rows[0]) return null;
+  const [prices, shares] = await Promise.all([
+    db.query(`SELECT id, event_date, adjusted_close, unadjusted_close, corporate_type_code, created_at FROM market.tsetmc_price_adjustments WHERE instrument_id = $1 ORDER BY event_date DESC, id DESC`, [instrumentId]),
+    db.query(`SELECT id, event_date, number_of_shares_old, number_of_shares_new, created_at FROM market.instrument_share_changes WHERE instrument_id = $1 ORDER BY event_date DESC, id DESC`, [instrumentId])
+  ]);
+  return { instrument: { ...instrument.rows[0], id: Number(instrument.rows[0].id) }, priceAdjustments: prices.rows, shareChanges: shares.rows };
+}
+
+export async function recordTsetmcAdjustmentSync(params: { instrumentId: number; status: 'SUCCESS' | 'ERROR'; error?: string | null }) {
+  await db.query(`
+    INSERT INTO market.instrument_adjustment_sync_status (instrument_id, status, last_attempt_at, last_success_at, last_error)
+    VALUES ($1, $2, now(), CASE WHEN $2 = 'SUCCESS' THEN now() ELSE NULL END, $3)
+    ON CONFLICT (instrument_id) DO UPDATE SET
+      status = EXCLUDED.status,
+      last_attempt_at = EXCLUDED.last_attempt_at,
+      last_success_at = CASE WHEN EXCLUDED.status = 'SUCCESS' THEN now() ELSE market.instrument_adjustment_sync_status.last_success_at END,
+      last_error = EXCLUDED.last_error,
+      updated_at = now()
+  `, [params.instrumentId, params.status, params.status === 'ERROR' ? params.error ?? 'دریافت ناموفق بود' : null]);
 }
 
 export interface StoreResult {

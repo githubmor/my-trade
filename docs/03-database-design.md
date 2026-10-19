@@ -476,7 +476,22 @@ erDiagram
 
 `instrument_id` و `source_record_id` کلید خارجی‌اند. کلید یکتا `(instrument_id, event_date, number_of_shares_old, number_of_shares_new)` با `NULLS NOT DISTINCT` تعریف شده است؛ بنابراین مقادیر `NULL` نیز در تشخیص رویداد تکراری یکسان محسوب می‌شوند. ایندکس جست‌وجو `(instrument_id, event_date)` است. در محیط‌های موجود، تغییر از طریق `infrastructure/migrations/20261019_adjustment_event_idempotency.sql` اعمال می‌شود.
 
-### 5.15. `market.backtest_runs`
+### 5.15. `market.instrument_adjustment_sync_status`
+
+آخرین نتیجهٔ دریافت رویدادهای تعدیل هر نماد TSETMC را نگه می‌دارد تا UI بتواند نمادهای بررسی‌نشده، دارای تعدیل، بدون تعدیل و دارای خطای آخرین دریافت را از هم تشخیص دهد.
+
+| ستون | نوع | توضیح |
+| --- | --- | --- |
+| `instrument_id` | bigint | کلید اصلی و کلید خارجی به `market.instruments` |
+| `status` | text | نتیجهٔ آخرین تلاش: `SUCCESS` یا `ERROR` |
+| `last_attempt_at` | timestamptz | زمان آخرین تلاش |
+| `last_success_at` | timestamptz | آخرین دریافت کامل موفق؛ nullable |
+| `last_error` | text | خطاهای Endpointها یا ذخیره‌سازی در آخرین تلاش؛ nullable |
+| `updated_at` | timestamptz | زمان به‌روزرسانی |
+
+وضعیت نمایشی از این جدول و تعداد رویدادهای تعدیل محاسبه می‌شود. خطای آخرین تلاش بر وجود رویدادهای قدیمی اولویت دارد؛ `last_success_at` برای تشخیص سابقهٔ موفقیت حفظ می‌شود. جدول با Migration `infrastructure/migrations/20261019_adjustment_sync_status.sql` ایجاد می‌شود.
+
+### 5.16. `market.backtest_runs`
 
 اجرای بک‌تست، پارامترها، وضعیت و خلاصهٔ نتیجه را نگه می‌دارد.
 
@@ -498,7 +513,7 @@ erDiagram
 
 استراتژی و نماد اولیه کلید خارجی‌اند. قیود، سرمایهٔ آغازین مثبت، کارمزد در بازهٔ `[0, 1)`، اندازه موقعیت در `(0, 100]`، ترتیب تاریخ‌ها و سازگاری Scope با نماد را کنترل می‌کنند. ایندکس اضافی `(strategy_id, created_at DESC)` است.
 
-### 5.16. `market.backtest_trades`
+### 5.17. `market.backtest_trades`
 
 معاملات شبیه‌سازی‌شدهٔ هر اجرای بک‌تست را نگه می‌دارد.
 

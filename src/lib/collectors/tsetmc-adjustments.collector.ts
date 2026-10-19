@@ -2,7 +2,8 @@ import { TsetmcSource } from '@/lib/sources/tsetmc/tsetmc.source';
 
 import {
   storeTsetmcPriceAdjustments,
-  storeTsetmcShareChanges
+  storeTsetmcShareChanges,
+  recordTsetmcAdjustmentSync
 } from '@/lib/market/tsetmc-adjustments.repository';
 
 export interface TsetmcAdjustmentCollectionResult {
@@ -89,6 +90,12 @@ export async function collectTsetmcAdjustments(params: {
     );
     console.log('[TSETMC-ADJUSTMENTS] Completed:', JSON.stringify(result, null, 2));
   }
+
+  await recordTsetmcAdjustmentSync({
+    instrumentId,
+    status: result.errors.length > 0 ? 'ERROR' : 'SUCCESS',
+    error: result.errors.join('; ')
+  });
 
   return result;
 }
