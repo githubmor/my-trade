@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import MarketAppShell from "@/components/layout/MarketAppShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,7 +17,9 @@ export default function RootLayout({
       lang="fa" dir="rtl"
       className="h-full antialiased"
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <MarketAppShell>{children}</MarketAppShell>
+      </body>
     </html>
   );
 }

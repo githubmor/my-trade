@@ -3,23 +3,9 @@
 import { useEffect, useState } from 'react';
 
 interface DataFoundationOverview {
-  instruments: {
-    total: number;
-    withHistoricalData: number;
-  };
-
-  dailyPrices: {
-    totalRows: number;
-    firstDate: string | null;
-    lastDate: string | null;
-  };
-
-  imports: {
-    running: number;
-    completed: number;
-    failed: number;
-    completedWithErrors: number;
-  };
+  instruments: { total: number; withHistoricalData: number };
+  dailyPrices: { totalRows: number; firstDate: string | null; lastDate: string | null };
+  imports: { running: number; completed: number; failed: number; completedWithErrors: number };
 }
 
 function formatNumber(value: number) {
@@ -27,164 +13,83 @@ function formatNumber(value: number) {
 }
 
 function formatDate(value: string | null) {
-  if (!value) {
-    return '-';
-  }
-
+  if (!value) return '—';
   return new Intl.DateTimeFormat('fa-IR').format(new Date(value));
 }
 
 export default function DataFoundationOverview() {
   const [data, setData] = useState<DataFoundationOverview | null>(null);
-
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/api/data-foundation/overview')
+    fetch('/api/data-foundation/overview', { cache: 'no-store' })
       .then(async (response) => {
-        if (!response.ok) {
-          throw new Error('Failed to load overview');
-        }
-
+        if (!response.ok) throw new Error('Failed to load overview');
         return response.json();
       })
       .then(setData)
-      .catch((error) => {
-        console.error(error);
-        setError('خطا در دریافت اطلاعات');
+      .catch((cause) => {
+        console.error(cause);
+        setError('خطا در دریافت آمار داده‌های بازار');
       })
-      .finally(() => {
-        setLoading(false);
-      });
+      .finally(() => setLoading(false));
   }, []);
 
-  if (loading) {
-    return (
-      <main className="p-6">
-        <div className="loading loading-spinner loading-md" />
-      </main>
-    );
-  }
+  if (loading) return <div className="flex justify-center p-8"><span className="loading loading-spinner loading-md" /></div>;
+  if (error || !data) return <div className="alert alert-error">{error ?? 'اطلاعاتی دریافت نشد'}</div>;
 
-  if (error || !data) {
-    return (
-      <main className="p-6">
-        <div className="alert alert-error">{error ?? 'اطلاعاتی دریافت نشد'}</div>
-      </main>
-    );
-  }
-
-  const historyPercentage =
-    data.instruments.total > 0
-      ? Math.round((data.instruments.withHistoricalData / data.instruments.total) * 100)
-      : 0;
+  const coverage = data.instruments.total
+    ? Math.round((data.instruments.withHistoricalData / data.instruments.total) * 100)
+    : 0;
+  const metrics = [
+    { label: 'نمادهای شناخته‌شده', value: data.instruments.total, icon: '◫' },
+    { label: 'نمادهای دارای تاریخچه', value: data.instruments.withHistoricalData, icon: '⌁' },
+    { label: 'رکورد قیمت روزانه', value: data.dailyPrices.totalRows, icon: '▤' }
+  ];
 
   return (
-    <main dir="rtl" className="min-h-screen bg-base-200 p-6">
-      <div className="mx-auto max-w-7xl space-y-6">
-        <header>
-          <h1 className="text-2xl font-bold">Data Foundation</h1>
-
-          <p className="mt-1 text-sm text-base-content/60">وضعیت داده‌های بازار و فرآیندهای Import</p>
-        </header>
-
-        {/* Instruments */}
-
-        <section>
-          <h2 className="mb-3 text-lg font-semibold">Instruments</h2>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="card bg-base-100 shadow-sm">
-              <div className="card-body">
-                <div className="text-sm text-base-content/60">کل Instrumentها</div>
-
-                <div className="text-3xl font-bold">{formatNumber(data.instruments.total)}</div>
-              </div>
+    <div dir="rtl" className="space-y-6">
+      <section className="grid gap-3 sm:grid-cols-3">
+        {metrics.map((metric, index) => (
+          <div key={metric.label} className="rounded-2xl border border-base-300 bg-base-200/50 p-4 sm:p-5">
+            <div className="flex items-center justify-between text-sm text-base-content/60">
+              <span>{metric.label}</span>
+              <span className={`flex size-9 items-center justify-center rounded-xl ${index === 1 ? 'bg-cyan-500/10 text-cyan-700' : index === 2 ? 'bg-violet-500/10 text-violet-700' : 'bg-base-300/70'}`}>{metric.icon}</span>
             </div>
-
-            <div className="card bg-base-100 shadow-sm">
-              <div className="card-body">
-                <div className="text-sm text-base-content/60">دارای سابقه تاریخی</div>
-
-                <div className="flex items-end justify-between">
-                  <div className="text-3xl font-bold">
-                    {formatNumber(data.instruments.withHistoricalData)}
-                  </div>
-
-                  <div className="text-sm text-base-content/60">{historyPercentage}%</div>
-                </div>
-
-                <progress className="progress progress-primary w-full" value={historyPercentage} max="100" />
-              </div>
-            </div>
+            <div className="mt-4 text-3xl font-bold tracking-tight">{formatNumber(metric.value)}</div>
           </div>
-        </section>
+        ))}
+      </section>
 
-        {/* Daily Prices */}
+      <section className="rounded-2xl border border-base-300 bg-base-200/50 p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div><h3 className="font-semibold">پوشش تاریخچه</h3><p className="mt-1 text-xs text-base-content/55">نمادهایی که حداقل یک رکورد قیمت دارند</p></div>
+          <strong className="text-2xl">{coverage.toLocaleString('fa-IR')}٪</strong>
+        </div>
+        <progress className="progress progress-primary mt-4 h-2 w-full" value={coverage} max="100" />
+        <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-base-content/50">
+          <span>از {formatNumber(data.instruments.total)} نماد</span>
+          <span>بازهٔ داده: {formatDate(data.dailyPrices.firstDate)} تا {formatDate(data.dailyPrices.lastDate)}</span>
+        </div>
+      </section>
 
-        <section>
-          <h2 className="mb-3 text-lg font-semibold">Daily Prices</h2>
-
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="card bg-base-100 shadow-sm">
-              <div className="card-body">
-                <div className="text-sm text-base-content/60">تعداد رکورد</div>
-
-                <div className="text-3xl font-bold">{formatNumber(data.dailyPrices.totalRows)}</div>
-              </div>
+      <section>
+        <h3 className="mb-3 text-sm font-semibold text-base-content/65">وضعیت اجراهای دریافت</h3>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            ['در حال اجرا', data.imports.running, 'text-info'],
+            ['تکمیل‌شده', data.imports.completed, 'text-success'],
+            ['تکمیل با خطا', data.imports.completedWithErrors, 'text-warning'],
+            ['ناموفق', data.imports.failed, 'text-error']
+          ].map(([label, value, color]) => (
+            <div key={String(label)} className="flex items-center justify-between rounded-xl border border-base-300 bg-base-200/50 px-4 py-3">
+              <span className="text-sm text-base-content/60">{label}</span>
+              <strong className={`text-lg ${color}`}>{formatNumber(Number(value))}</strong>
             </div>
-
-            <div className="card bg-base-100 shadow-sm">
-              <div className="card-body">
-                <div className="text-sm text-base-content/60">اولین تاریخ</div>
-
-                <div className="text-xl font-semibold">{formatDate(data.dailyPrices.firstDate)}</div>
-              </div>
-            </div>
-
-            <div className="card bg-base-100 shadow-sm">
-              <div className="card-body">
-                <div className="text-sm text-base-content/60">آخرین تاریخ</div>
-
-                <div className="text-xl font-semibold">{formatDate(data.dailyPrices.lastDate)}</div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Imports */}
-
-        <section>
-          <h2 className="mb-3 text-lg font-semibold">Historical Imports</h2>
-
-          <div className="grid gap-4 md:grid-cols-4">
-            <div className="stat rounded-box bg-base-100 shadow-sm">
-              <div className="stat-title">Running</div>
-
-              <div className="stat-value text-lg">{formatNumber(data.imports.running)}</div>
-            </div>
-
-            <div className="stat rounded-box bg-base-100 shadow-sm">
-              <div className="stat-title">Completed</div>
-
-              <div className="stat-value text-lg">{formatNumber(data.imports.completed)}</div>
-            </div>
-
-            <div className="stat rounded-box bg-base-100 shadow-sm">
-              <div className="stat-title">Failed</div>
-
-              <div className="stat-value text-lg">{formatNumber(data.imports.failed)}</div>
-            </div>
-
-            <div className="stat rounded-box bg-base-100 shadow-sm">
-              <div className="stat-title">Completed With Errors</div>
-
-              <div className="stat-value text-lg">{formatNumber(data.imports.completedWithErrors)}</div>
-            </div>
-          </div>
-        </section>
-      </div>
-    </main>
+          ))}
+        </div>
+      </section>
+    </div>
   );
 }

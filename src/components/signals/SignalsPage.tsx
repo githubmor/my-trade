@@ -129,27 +129,6 @@ export default function SignalsPage() {
 
   return (
     <section dir="rtl" className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M4 18V6" />
-              <path d="M4 18h16" />
-              <path d="m7 14 4-4 3 3 5-6" />
-            </svg>
-          </div>
-
-          <div>
-            <h2 className="text-2xl font-bold">Signals</h2>
-
-            <p className="mt-1 text-sm text-base-content/55">
-              سیگنال‌های تکنیکال تولیدشده از داده‌های تاریخی بازار
-            </p>
-          </div>
-        </div>
-      </div>
-
       {/* Overview */}
       {error ? (
         <div className="alert alert-error">

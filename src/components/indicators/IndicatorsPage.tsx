@@ -297,24 +297,6 @@ export default function IndicatorsPage() {
 
   return (
     <section dir="rtl" className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M4 19V5" />
-              <path d="M4 19h16" />
-              <path d="m7 15 4-5 3 3 5-7" />
-            </svg>
-          </div>
-
-          <div>
-            <h2 className="text-2xl font-bold">Indicators</h2>
-            <p className="mt-1 text-sm text-base-content/55">محاسبه و بررسی اندیکاتورهای تکنیکال بازار</p>
-          </div>
-        </div>
-      </div>
-
       {/* Overview */}
       {overviewError ? (
         <div className="alert alert-error">
@@ -328,6 +310,8 @@ export default function IndicatorsPage() {
             <div className="stat-value text-2xl">
               {overviewLoading ? '...' : overview?.instrumentCount.toLocaleString('en-US')}
             </div>
+
+            <progress className="progress progress-primary mt-2 w-full" value={progress} max="100" />
 
             <div className="stat-desc">
               از {overview?.totalInstruments.toLocaleString('en-US') ?? '—'} Instrument

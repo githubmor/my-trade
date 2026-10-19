@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import WorkspaceHero from '@/components/layout/WorkspaceHero';
 
 type Strategy = {
   id: number;
@@ -259,18 +259,7 @@ export default function BacktestPage() {
   return (
     <main className="min-h-screen bg-base-200 p-4 md:p-8">
       <div className="mx-auto max-w-7xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-3xl font-bold">بک‌تست استراتژی</h1>
-            <p className="mt-2 text-sm text-base-content/70">
-              اجرای استراتژی روی داده‌های تاریخی و بررسی معاملات
-            </p>
-          </div>
-
-          <Link href="/" className="btn btn-outline btn-sm">
-            صفحه اصلی
-          </Link>
-        </header>
+        <WorkspaceHero eyebrow="Backtest lab" title="آزمایشگاه بک‌تست" description="اجرای استراتژی روی داده‌های تاریخی و بررسی معاملات، بازده و ریسک شبیه‌سازی." icon="▥" />
 
         {error && (
           <div role="alert" className="alert alert-error">

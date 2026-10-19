@@ -139,28 +139,6 @@ export default function StrategiesPage() {
 
   return (
     <section dir="rtl" className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M5 4h14v16H5z" />
-              <path d="M8 8h8" />
-              <path d="M8 12h5" />
-              <path d="M8 16h8" />
-            </svg>
-          </div>
-
-          <div>
-            <h2 className="text-2xl font-bold">Strategies</h2>
-
-            <p className="mt-1 text-sm text-base-content/55">
-              تعریف، ارزیابی و بررسی تاریخی Strategyهای معاملاتی
-            </p>
-          </div>
-        </div>
-      </div>
-
       {/* Overview */}
       {detailsError ? (
         <div className="alert alert-error">

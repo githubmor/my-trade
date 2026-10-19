@@ -17,10 +17,10 @@
 | `raw`    | ثبت اجرای دریافت داده، وضعیت دریافت هر نماد و نگهداری رکوردهای دریافتی از منابع               |
 | `market` | نگهداری نمادها، قیمت‌های روزانه، ویژگی‌ها، اندیکاتورها، سیگنال‌ها، استراتژی‌ها و وضعیت پردازش |
 
-ساختار فعلی شامل **۱۵ جدول و ۲ View** است:
+ساختار بررسی‌شده در محیط توسعه در 2026-10-19 شامل **۱۹ جدول و ۲ View** است:
 
 - `raw`: سه جدول
-- `market`: دوازده جدول و دو View
+- `market`: شانزده جدول و دو View
 
 ## 3. نمای روابط اصلی
 
@@ -476,6 +476,47 @@ erDiagram
 
 `instrument_id` و `source_record_id` کلید خارجی‌اند. کلید یکتا `(instrument_id, event_date, number_of_shares_old, number_of_shares_new)` و ایندکس جست‌وجو `(instrument_id, event_date)` است.
 
+### 5.15. `market.backtest_runs`
+
+اجرای بک‌تست، پارامترها، وضعیت و خلاصهٔ نتیجه را نگه می‌دارد.
+
+| ستون | نوع | توضیح |
+| --- | --- | --- |
+| `id` | bigint | کلید اصلی |
+| `strategy_id` | bigint | استراتژی اجراشده |
+| `initial_capital` | numeric | سرمایهٔ آغازین |
+| `commission_rate` | numeric | نرخ کارمزد |
+| `position_size_percent` | numeric | درصد سرمایهٔ تخصیص‌یافته به هر موقعیت |
+| `start_date`, `end_date` | date | بازهٔ اجرا؛ nullable |
+| `status` | varchar | `PENDING`، `RUNNING`، `COMPLETED` یا `FAILED` |
+| `initial_instrument_id` | bigint | نماد اجرای تک‌نمادی؛ nullable |
+| `initial_instrument_scope` | varchar | `SINGLE` یا `ALL` |
+| `final_capital`, `total_return_percent`, `max_drawdown_percent` | numeric | خلاصهٔ خروجی؛ nullable تا پیش از تکمیل |
+| `total_trades`, `winning_trades`, `losing_trades` | integer | شمار معاملات و نتایج |
+| `error_message` | text | شرح خطا؛ nullable |
+| `created_at`, `started_at`, `completed_at` | timestamptz | زمان‌های اجرای بک‌تست |
+
+استراتژی و نماد اولیه کلید خارجی‌اند. قیود، سرمایهٔ آغازین مثبت، کارمزد در بازهٔ `[0, 1)`، اندازه موقعیت در `(0, 100]`، ترتیب تاریخ‌ها و سازگاری Scope با نماد را کنترل می‌کنند. ایندکس اضافی `(strategy_id, created_at DESC)` است.
+
+### 5.16. `market.backtest_trades`
+
+معاملات شبیه‌سازی‌شدهٔ هر اجرای بک‌تست را نگه می‌دارد.
+
+| ستون | نوع | توضیح |
+| --- | --- | --- |
+| `id` | bigint | کلید اصلی |
+| `backtest_run_id` | bigint | اجرای والد بک‌تست |
+| `instrument_id` | bigint | نماد معامله |
+| `entry_signal_date`, `entry_date` | date | تاریخ سیگنال و ورود |
+| `entry_price`, `quantity`, `entry_value`, `entry_commission` | numeric / bigint | جزئیات ورود و هزینه |
+| `exit_signal_date`, `exit_date` | date | تاریخ سیگنال و خروج؛ nullable برای معامله باز |
+| `exit_price`, `exit_value`, `exit_commission` | numeric | جزئیات خروج؛ nullable برای معامله باز |
+| `gross_pnl`, `net_pnl`, `return_percent` | numeric | نتیجه معامله |
+| `status` | varchar | `OPEN` یا `CLOSED` |
+| `created_at` | timestamptz | زمان ثبت |
+
+حذف اجرای والد، معاملاتش را نیز حذف می‌کند (`ON DELETE CASCADE`). قیود مثبت‌بودن قیمت ورود و تعداد، و سازگاری وضعیت معامله با وجود تاریخ/قیمت خروج را کنترل می‌کنند. ایندکس‌ها `(backtest_run_id, instrument_id, entry_date)` و ایندکس جزئی معاملات باز روی `(backtest_run_id, instrument_id)` هستند.
+
 ## 6. Viewها
 
 ### 6.1. `market.instrument_latest_data`
@@ -528,6 +569,8 @@ FROM market.daily_prices;
 | `market.daily_strategy_results` | `(strategy_id, instrument_id, trading_date)`                                               |
 | `market.tsetmc_price_adjustments` | `(instrument_id, event_date, adjusted_close, unadjusted_close)` |
 | `market.instrument_share_changes` | `(instrument_id, event_date, number_of_shares_old, number_of_shares_new)` |
+| `market.backtest_runs` | کلید اصلی `id`؛ اجرای بک‌تست کلید یکتای کسب‌وکاری دیگری ندارد |
+| `market.backtest_trades` | کلید اصلی `id`؛ قید یکتایی جداگانه‌ای برای معامله مشاهده نشد |
 | `market.strategies`             | `code`                                                                                     |
 | `market.strategy_rules`         | کلید اصلی `id`؛ محدودیت یکتایی جداگانه‌ای برای ترکیب قواعد در ساختار مشاهده‌شده وجود ندارد |
 | `raw.import_run_items`          | `(import_run_id, instrument_id)`                                                           |
@@ -543,7 +586,7 @@ FROM market.daily_prices;
 1. **شناسه داخلی نماد:** کلید روابط جداول بازار `market.instruments.id` است. ستون `market.instruments.instrument_id` یک ستون جداگانه است و نباید بدون بررسی منطق برنامه جایگزین کلید داخلی شود.
 2. **قیمت تعدیل‌شده:** ساختار فعلی جدول قیمت ستون صریحی برای وضعیت تعدیل یا نوع قیمت مرجع ندارد. قواعد تعدیل باید در طراحی و مستندات کیفیت داده مشخص شوند.
 3. **قابلیت ردیابی منبع:** `daily_prices.source_record_id` می‌تواند یک ردیف قیمت را به رکورد منبع متصل کند، اما nullable است؛ بنابراین اتصال به رکورد خام برای همه ردیف‌ها تضمین نشده است.
-4. **بک‌تست:** در فهرست فعلی جدول مستقلی برای اجرای بک‌تست، معاملات فرضی، منحنی سرمایه یا معیارهای عملکرد مشاهده نشده است. `daily_strategy_results` فقط نتایج روزانه ورود و خروج را نگه می‌دارد.
+4. **بک‌تست:** جداول `backtest_runs` و `backtest_trades` اجرای شبیه‌سازی و معاملات آن را نگه می‌دارند. `daily_strategy_results` همچنان خروجی روزانهٔ Entry/Exit است و با معاملات بک‌تست یکی نیست. ساختار فعلی منحنی سرمایهٔ روزانه را به‌صورت جدول مستقل نشان نمی‌دهد.
 5. **وضعیت پردازش:** وضعیت‌های `signal_processing_status` و `strategy_processing_status` طبق Constraint فعلی فقط `COMPLETED` را می‌پذیرند.
 6. **معنای داده‌ها:** نوع ستون‌ها به‌تنهایی معنای دقیق مقادیر، واحدها، نحوه تعدیل یا قواعد محاسبه را تعیین نمی‌کند؛ این موارد باید در مستندات داده و منطق پردازش ثبت شوند.
 7. **وضعیت فعلی در برابر طراحی آینده:** این سند ساختار مشاهده‌شده را توصیف می‌کند. جدول یا قابلیتی که در آینده برنامه‌ریزی می‌شود نباید تا زمان پیاده‌سازی و تأیید در دیتابیس، بخشی از ساختار موجود فرض شود.
