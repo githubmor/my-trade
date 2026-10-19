@@ -159,5 +159,7 @@ export async function insertSourceRecord(params: {
     ]
   );
 
-  return result.rows[0]?.id ?? null;
+  const id = result.rows[0]?.id;
+
+  return id == null ? null : Number(id);
 }

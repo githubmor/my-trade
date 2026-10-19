@@ -1,6 +1,13 @@
 import { db } from '@/lib/db';
 
-export type ProcessingJobType = 'FEATURES' | 'INDICATORS' | 'SIGNALS' | 'STRATEGY';
+
+export type ProcessingJobType =
+  | 'FEATURES'
+  | 'INDICATORS'
+  | 'SIGNALS'
+  | 'STRATEGY'
+  | 'TSETMC_ADJUSTMENTS'
+  | 'CODAL_NOTICES';
 
 export type ProcessingJobStatus =
   | 'CREATED'

@@ -10,6 +10,7 @@ import DailyMarketUpdate from '@/components/data-foundation/DailyMarketUpdate';
 import IndicatorsPage from '@/components/indicators/IndicatorsPage';
 import StrategiesPage from '@/components/strategy/StrategiesPage';
 import SignalsPage from '@/components/signals/SignalsPage';
+import { ProcessingJobControl } from '@/components/market/ProcessingJobControl';
 
 type MainTab = 'data-foundation' | 'indicators' | 'signals' | 'strategies';
 
@@ -179,6 +180,12 @@ export default function DataPage() {
                 <DailyMarketUpdate />
               </div>
             </div>
+
+            <ProcessingJobControl
+              jobType="TSETMC_ADJUSTMENTS"
+              title="Price Adjustments and Share Changes"
+              description="دریافت رویدادهای تعدیل قیمت و تغییر تعداد سهام برای سهام عادی شرکت‌ها و صندوق‌ها و ذخیره در جداول market. این پردازش پس‌زمینه و قابل توقف است."
+            />
 
             {/* Data Tabs */}
             <div className="rounded-2xl border border-base-300 bg-base-100 shadow-sm">

@@ -6,7 +6,13 @@ import {
   type ProcessingJobType
 } from '@/lib/market/worker/job.repository';
 
-const JOB_TYPES: ProcessingJobType[] = ['FEATURES', 'INDICATORS', 'SIGNALS', 'STRATEGY'];
+const JOB_TYPES: ProcessingJobType[] = [
+  'FEATURES',
+  'INDICATORS',
+  'SIGNALS',
+  'STRATEGY',
+  'TSETMC_ADJUSTMENTS'
+];
 
 function isJobType(value: unknown): value is ProcessingJobType {
   return typeof value === 'string' && JOB_TYPES.includes(value as ProcessingJobType);

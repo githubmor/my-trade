@@ -385,7 +385,7 @@ erDiagram
 
 محدودیت‌ها:
 
-- نوع Job یکی از `FEATURES`، `INDICATORS`، `SIGNALS` یا `STRATEGY` است.
+- نوع Job یکی از `FEATURES`، `INDICATORS`، `SIGNALS`، `STRATEGY` یا `TSETMC_ADJUSTMENTS` است.
 - وضعیت یکی از `CREATED`، `RUNNING`، `STOP_REQUESTED`، `COMPLETED`، `FAILED` یا `STOPPED` است.
 - شمارنده‌های `processed`، `skipped`، `failed` و `total` نباید منفی باشند.
 
@@ -443,6 +443,39 @@ erDiagram
 
 `strategy_id` به `market.strategies(id)` با `ON DELETE CASCADE` متصل است.
 
+### 5.13. `market.tsetmc_price_adjustments`
+
+رویدادهای تعدیل قیمت دریافت‌شده از Endpoint `ClosingPrice/GetPriceAdjustList` را نگه می‌دارد.
+
+| ستون | نوع | توضیح |
+| --- | --- | --- |
+| `id` | bigint | کلید اصلی |
+| `instrument_id` | bigint | نماد داخلی |
+| `event_date` | date | تاریخ رویداد TSETMC |
+| `adjusted_close`, `unadjusted_close` | numeric | مقادیر `pClosing` و `pClosingNotAdjusted`؛ nullable |
+| `corporate_type_code` | text | کد رویداد؛ nullable |
+| `source_record_id` | bigint | پاسخ خام در `raw.source_records`؛ nullable |
+| `raw_payload` | jsonb | رکورد خام رویداد |
+| `created_at`, `updated_at` | timestamptz | زمان ایجاد و به‌روزرسانی |
+
+`instrument_id` و `source_record_id` کلید خارجی‌اند. کلید یکتا `(instrument_id, event_date, adjusted_close, unadjusted_close)` و ایندکس جست‌وجو `(instrument_id, event_date)` است.
+
+### 5.14. `market.instrument_share_changes`
+
+تغییر تعداد سهام دریافت‌شده از Endpoint `Instrument/GetInstrumentShareChange` را نگه می‌دارد.
+
+| ستون | نوع | توضیح |
+| --- | --- | --- |
+| `id` | bigint | کلید اصلی |
+| `instrument_id` | bigint | نماد داخلی |
+| `event_date` | date | تاریخ رویداد TSETMC |
+| `number_of_shares_old`, `number_of_shares_new` | numeric | تعداد سهام پیش و پس از رویداد؛ nullable |
+| `source_record_id` | bigint | پاسخ خام در `raw.source_records`؛ nullable |
+| `raw_payload` | jsonb | رکورد خام رویداد |
+| `created_at`, `updated_at` | timestamptz | زمان ایجاد و به‌روزرسانی |
+
+`instrument_id` و `source_record_id` کلید خارجی‌اند. کلید یکتا `(instrument_id, event_date, number_of_shares_old, number_of_shares_new)` و ایندکس جست‌وجو `(instrument_id, event_date)` است.
+
 ## 6. Viewها
 
 ### 6.1. `market.instrument_latest_data`
@@ -493,6 +526,8 @@ FROM market.daily_prices;
 | `market.daily_indicators`       | `(instrument_id, trading_date)`                                                            |
 | `market.daily_signals`          | `(instrument_id, trading_date, signal_code)`                                               |
 | `market.daily_strategy_results` | `(strategy_id, instrument_id, trading_date)`                                               |
+| `market.tsetmc_price_adjustments` | `(instrument_id, event_date, adjusted_close, unadjusted_close)` |
+| `market.instrument_share_changes` | `(instrument_id, event_date, number_of_shares_old, number_of_shares_new)` |
 | `market.strategies`             | `code`                                                                                     |
 | `market.strategy_rules`         | کلید اصلی `id`؛ محدودیت یکتایی جداگانه‌ای برای ترکیب قواعد در ساختار مشاهده‌شده وجود ندارد |
 | `raw.import_run_items`          | `(import_run_id, instrument_id)`                                                           |

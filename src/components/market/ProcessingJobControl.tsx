@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import useSWR from 'swr';
 
-type JobType = 'INDICATORS' | 'SIGNALS' | 'STRATEGY';
+type JobType = 'INDICATORS' | 'SIGNALS' | 'STRATEGY' | 'TSETMC_ADJUSTMENTS';
 
 type JobStatus = 'CREATED' | 'RUNNING' | 'STOP_REQUESTED' | 'COMPLETED' | 'FAILED' | 'STOPPED';
 
@@ -71,7 +71,8 @@ export function ProcessingJobControl({
 
   const canStart = !isStarting && !isActive && (jobType !== 'STRATEGY' || targetId !== null);
 
-  const progress = job && job.total > 0 ? Math.min(100, Math.round((job.processed / job.total) * 100)) : 0;
+  const completedUnits = job ? job.processed + job.skipped + job.failed : 0;
+  const progress = job && job.total > 0 ? Math.min(100, Math.round((completedUnits / job.total) * 100)) : 0;
 
   async function startJob() {
     if (!canStart) {
@@ -200,7 +201,7 @@ export function ProcessingJobControl({
               <span className="text-base-content/60">پیشرفت</span>
 
               <span className="font-medium">
-                {job.processed} / {job.total}
+                {completedUnits} / {job.total}
               </span>
             </div>
 
