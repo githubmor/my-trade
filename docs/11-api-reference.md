@@ -67,9 +67,11 @@ src/app/api/
 
 `GET /api/market/adjustments/instruments?q={query}&status={status}&page={page}` فهرست نمادهای TSETMC را با صفحه‌های ۵۰تایی (حداکثر ۱۰۰) برمی‌گرداند. `q` اختیاری است و وضعیت یکی از `ALL`, `NOT_CHECKED`, `HAS_ADJUSTMENTS`, `NO_ADJUSTMENTS`, `ERROR` است. پاسخ شامل `items`, `total`, `page` و `pageSize` است؛ وضعیت آخرین دریافت از `market.instrument_adjustment_sync_status` و تعداد رویدادها از جداول تعدیل محاسبه می‌شود.
 
-`GET /api/market/adjustments/instruments/{instrumentId}` رویدادهای تعدیل قیمت و تغییر تعداد سهام نماد انتخاب‌شده را همراه با مشخصات نماد بازمی‌گرداند.
+`GET /api/market/adjustments/instruments/{instrumentId}` رویدادهای تعدیل قیمت و تغییر تعداد سهام نماد انتخاب‌شده را همراه با مشخصات نماد و آخرین وضعیت/گزارش اعمال سری تعدیل‌شده بازمی‌گرداند.
 
-Endpointهای `GET` و `POST /api/market/jobs` ایجاد و مشاهده Jobهای پردازشی را انجام می‌دهند. برای `TSETMC_ADJUSTMENTS`، `targetId: null` دامنه پیش‌فرض سهام و صندوق‌ها را اجرا می‌کند و شناسه داخلی نماد در `targetId` اجرای هدف‌دار را مشخص می‌کند. `GET` ابتدا Job فعال و در نبود آن آخرین Job همان نوع و دامنه را برمی‌گرداند تا UI نتیجه اجرا را پس از پایان نیز نمایش دهد.
+`GET /api/market/adjustments/applications?targetId={instrumentId}` گزارش تجمیعی هشدارهای آخرین بازسازی را با نماد، تاریخ رویداد، مقادیر رویداد و قیمت روزهای مجاور برمی‌گرداند؛ بدون `targetId` صد مورد اخیر کل نمادها و شمار کل موارد را می‌دهد.
+
+Endpointهای `GET` و `POST /api/market/jobs` ایجاد و مشاهده Jobهای پردازشی را انجام می‌دهند. `TSETMC_ADJUSTMENTS` رویدادها را دریافت و پس از موفقیت هر نماد، سری تعدیل‌شدهٔ همان نماد را بازسازی می‌کند. `PRICE_ADJUSTMENTS_APPLY` فقط از داده‌های موجود دیتابیس استفاده می‌کند و سری ذخیره‌شده را بازسازی می‌کند. در هر دو Job، `targetId: null` دامنه پیش‌فرض سهام و صندوق‌ها و شناسه داخلی نماد در `targetId` اجرای هدف‌دار را مشخص می‌کند. `GET` ابتدا Job فعال و در نبود آن آخرین Job همان نوع و دامنه را برمی‌گرداند تا UI نتیجه اجرا را پس از پایان نیز نمایش دهد.
 
 ### ۴.۲. APIهای ورود داده
 

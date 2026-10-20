@@ -385,7 +385,7 @@ erDiagram
 
 محدودیت‌ها:
 
-- نوع Job یکی از `FEATURES`، `INDICATORS`، `SIGNALS`، `STRATEGY` یا `TSETMC_ADJUSTMENTS` است.
+- نوع Job یکی از `FEATURES`، `INDICATORS`، `SIGNALS`، `STRATEGY`، `TSETMC_ADJUSTMENTS`، `PRICE_ADJUSTMENTS_APPLY` یا `CODAL_NOTICES` است.
 - وضعیت یکی از `CREATED`، `RUNNING`، `STOP_REQUESTED`، `COMPLETED`، `FAILED` یا `STOPPED` است.
 - شمارنده‌های `processed`، `skipped`، `failed` و `total` نباید منفی باشند.
 
@@ -491,7 +491,25 @@ erDiagram
 
 وضعیت نمایشی از این جدول و تعداد رویدادهای تعدیل محاسبه می‌شود. خطای آخرین تلاش بر وجود رویدادهای قدیمی اولویت دارد؛ `last_success_at` برای تشخیص سابقهٔ موفقیت حفظ می‌شود. جدول با Migration `infrastructure/migrations/20261019_adjustment_sync_status.sql` ایجاد می‌شود.
 
-### 5.16. `market.backtest_runs`
+### 5.16. `market.daily_adjusted_prices`
+
+سری تاریخی مشتق‌شده از `daily_prices` و رویدادهای قیمت TSETMC را نگه می‌دارد. دادهٔ خام در `daily_prices` بازنویسی نمی‌شود.
+
+| ستون | نوع | توضیح |
+| --- | --- | --- |
+| `instrument_id`, `trading_date` | bigint, date | کلید اصلی مرکب نماد و روز |
+| `adjustment_factor` | numeric | حاصل‌ضرب ضریب رویدادهای مؤثر بر روز؛ مثبت |
+| `open_price`, `high_price`, `low_price`, `close_price`, `last_price` | numeric | قیمت‌های همان روز ضرب‌در ضریب |
+| `previous_close` | numeric | قیمت پایانی قبلی با رویداد همان روز نیز لحاظ‌شده |
+| `updated_at` | timestamptz | زمان آخرین بازسازی |
+
+بازسازی نماد، ردیف‌های مشتق‌شدهٔ همان نماد را در تراکنش جایگزین می‌کند. اجرای مجدد دادهٔ تکراری نمی‌سازد.
+
+### 5.17. `market.price_adjustment_applications`
+
+آخرین نتیجهٔ بازسازی سری تعدیل‌شده برای هر نماد را نگه می‌دارد: وضعیت `SUCCESS`, `WARNING`, `ERROR`, `NO_DATA` یا `NO_ADJUSTMENTS`، شمار ردیف/رویداد/هشدار، جزئیات `issues` به‌شکل JSON و زمان اجرا. هشدارهای زنجیرهٔ نامعتبر، قیمت صفر/خالی یا نبود تاریخچهٔ قبل از رویداد شامل تاریخ، مقادیر رویداد، آخرین قیمت پیش از رویداد و قیمت همان روز هستند.
+
+### 5.18. `market.backtest_runs`
 
 اجرای بک‌تست، پارامترها، وضعیت و خلاصهٔ نتیجه را نگه می‌دارد.
 
@@ -513,7 +531,7 @@ erDiagram
 
 استراتژی و نماد اولیه کلید خارجی‌اند. قیود، سرمایهٔ آغازین مثبت، کارمزد در بازهٔ `[0, 1)`، اندازه موقعیت در `(0, 100]`، ترتیب تاریخ‌ها و سازگاری Scope با نماد را کنترل می‌کنند. ایندکس اضافی `(strategy_id, created_at DESC)` است.
 
-### 5.17. `market.backtest_trades`
+### 5.19. `market.backtest_trades`
 
 معاملات شبیه‌سازی‌شدهٔ هر اجرای بک‌تست را نگه می‌دارد.
 
@@ -584,6 +602,8 @@ FROM market.daily_prices;
 | `market.daily_strategy_results` | `(strategy_id, instrument_id, trading_date)`                                               |
 | `market.tsetmc_price_adjustments` | `(instrument_id, event_date, adjusted_close, unadjusted_close)` |
 | `market.instrument_share_changes` | `(instrument_id, event_date, number_of_shares_old, number_of_shares_new)` |
+| `market.daily_adjusted_prices` | `(instrument_id, trading_date)` |
+| `market.price_adjustment_applications` | `instrument_id` |
 | `market.backtest_runs` | کلید اصلی `id`؛ اجرای بک‌تست کلید یکتای کسب‌وکاری دیگری ندارد |
 | `market.backtest_trades` | کلید اصلی `id`؛ قید یکتایی جداگانه‌ای برای معامله مشاهده نشد |
 | `market.strategies`             | `code`                                                                                     |
@@ -599,7 +619,7 @@ FROM market.daily_prices;
 ## 9. ملاحظات طراحی و محدودیت‌های فعلی
 
 1. **شناسه داخلی نماد:** کلید روابط جداول بازار `market.instruments.id` است. ستون `market.instruments.instrument_id` یک ستون جداگانه است و نباید بدون بررسی منطق برنامه جایگزین کلید داخلی شود.
-2. **قیمت تعدیل‌شده:** ساختار فعلی جدول قیمت ستون صریحی برای وضعیت تعدیل یا نوع قیمت مرجع ندارد. قواعد تعدیل باید در طراحی و مستندات کیفیت داده مشخص شوند.
+2. **قیمت تعدیل‌شده:** `market.daily_prices` دادهٔ ورودی را نگه می‌دارد؛ سری مشتق‌شدهٔ تعدیل‌شده در `market.daily_adjusted_prices` است. مصرف‌کننده باید آگاهانه سری موردنظر را انتخاب کند.
 3. **قابلیت ردیابی منبع:** `daily_prices.source_record_id` می‌تواند یک ردیف قیمت را به رکورد منبع متصل کند، اما nullable است؛ بنابراین اتصال به رکورد خام برای همه ردیف‌ها تضمین نشده است.
 4. **بک‌تست:** جداول `backtest_runs` و `backtest_trades` اجرای شبیه‌سازی و معاملات آن را نگه می‌دارند. `daily_strategy_results` همچنان خروجی روزانهٔ Entry/Exit است و با معاملات بک‌تست یکی نیست. ساختار فعلی منحنی سرمایهٔ روزانه را به‌صورت جدول مستقل نشان نمی‌دهد.
 5. **وضعیت پردازش:** وضعیت‌های `signal_processing_status` و `strategy_processing_status` طبق Constraint فعلی فقط `COMPLETED` را می‌پذیرند.

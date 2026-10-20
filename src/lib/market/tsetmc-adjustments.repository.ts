@@ -112,11 +112,59 @@ export async function getTsetmcInstrumentAdjustments(instrumentId: number) {
     `SELECT id, source_id, symbol, name FROM market.instruments WHERE id = $1 AND source = $2`, [instrumentId, SOURCE]
   );
   if (!instrument.rows[0]) return null;
-  const [prices, shares] = await Promise.all([
+  const [prices, shares, application] = await Promise.all([
     db.query(`SELECT id, event_date, adjusted_close, unadjusted_close, corporate_type_code, created_at FROM market.tsetmc_price_adjustments WHERE instrument_id = $1 ORDER BY event_date DESC, id DESC`, [instrumentId]),
-    db.query(`SELECT id, event_date, number_of_shares_old, number_of_shares_new, created_at FROM market.instrument_share_changes WHERE instrument_id = $1 ORDER BY event_date DESC, id DESC`, [instrumentId])
+    db.query(`SELECT id, event_date, number_of_shares_old, number_of_shares_new, created_at FROM market.instrument_share_changes WHERE instrument_id = $1 ORDER BY event_date DESC, id DESC`, [instrumentId]),
+    db.query(`SELECT status, adjusted_row_count, event_count, issue_count, issues, applied_at FROM market.price_adjustment_applications WHERE instrument_id = $1`, [instrumentId])
   ]);
-  return { instrument: { ...instrument.rows[0], id: Number(instrument.rows[0].id) }, priceAdjustments: prices.rows, shareChanges: shares.rows };
+  return {
+    instrument: { ...instrument.rows[0], id: Number(instrument.rows[0].id) },
+    priceAdjustments: prices.rows,
+    shareChanges: shares.rows,
+    application: application.rows[0] ?? null
+  };
+}
+
+export async function listPriceAdjustmentIssues(targetId: number | null, limit = 100) {
+  const result = await db.query<{
+    instrument_id: string;
+    symbol: string | null;
+    name: string | null;
+    event_date: string;
+    code: string;
+    message: string;
+    records: unknown;
+    previous_trading_date: string | null;
+    previous_close: string | null;
+    event_day_close: string | null;
+    applied_at: Date;
+    total_count: string;
+  }>(
+    `SELECT i.id::text AS instrument_id, i.symbol, i.name,
+            issue->>'eventDate' AS event_date, issue->>'code' AS code,
+            issue->>'message' AS message, issue->'records' AS records,
+            issue->>'previousTradingDate' AS previous_trading_date,
+            issue->>'previousClose' AS previous_close,
+            issue->>'eventDayClose' AS event_day_close,
+            a.applied_at, count(*) OVER() AS total_count
+     FROM market.price_adjustment_applications a
+     INNER JOIN market.instruments i ON i.id = a.instrument_id
+     CROSS JOIN LATERAL jsonb_array_elements(a.issues) issue
+     WHERE a.issue_count > 0 AND ($1::bigint IS NULL OR a.instrument_id = $1)
+     ORDER BY a.applied_at DESC, i.symbol NULLS LAST, event_date DESC
+     LIMIT $2`,
+    [targetId, Math.min(500, Math.max(1, limit))]
+  );
+  return {
+    total: result.rows[0] ? Number(result.rows[0].total_count) : 0,
+    items: result.rows.map(row => ({
+      instrumentId: Number(row.instrument_id), symbol: row.symbol, name: row.name,
+      eventDate: row.event_date, code: row.code, message: row.message,
+      records: row.records, previousTradingDate: row.previous_trading_date,
+      previousClose: row.previous_close, eventDayClose: row.event_day_close,
+      appliedAt: row.applied_at.toISOString()
+    }))
+  };
 }
 
 export async function recordTsetmcAdjustmentSync(params: { instrumentId: number; status: 'SUCCESS' | 'ERROR'; error?: string | null }) {
@@ -189,13 +237,19 @@ export async function storeTsetmcPriceAdjustments(params: {
   });
 
   let stored = 0;
+  const normalizedRecords = records.map(record => ({
+    record,
+    eventDate: parseEventDate(record.dEven),
+    adjustedClose: toNumeric(record.pClosing),
+    unadjustedClose: toNumeric(record.pClosingNotAdjusted),
+    corporateTypeCode: record.corporateTypeCode == null ? null : String(record.corporateTypeCode)
+  }));
+  const client = await db.connect();
 
-  for (const record of records) {
-    const eventDate = parseEventDate(record.dEven);
-    const adjustedClose = toNumeric(record.pClosing);
-    const unadjustedClose = toNumeric(record.pClosingNotAdjusted);
-
-    const result = await db.query(
+  try {
+    await client.query('BEGIN');
+    for (const item of normalizedRecords) {
+      const result = await client.query(
       `
         INSERT INTO market.tsetmc_price_adjustments AS current (
           instrument_id,
@@ -223,16 +277,42 @@ export async function storeTsetmcPriceAdjustments(params: {
       `,
       [
         instrumentId,
-        eventDate,
-        adjustedClose,
-        unadjustedClose,
-        record.corporateTypeCode == null ? null : String(record.corporateTypeCode),
+        item.eventDate,
+        item.adjustedClose,
+        item.unadjustedClose,
+        item.corporateTypeCode,
         rawSourceRecordId,
-        JSON.stringify(record)
+        JSON.stringify(item.record)
       ]
-    );
+      );
 
-    stored += result.rowCount ?? 0;
+      stored += result.rowCount ?? 0;
+    }
+
+    await client.query(
+      `DELETE FROM market.tsetmc_price_adjustments current
+       WHERE current.instrument_id = $1
+         AND NOT EXISTS (
+           SELECT 1
+           FROM jsonb_to_recordset($2::jsonb) AS incoming(
+             event_date date, adjusted_close numeric, unadjusted_close numeric
+           )
+           WHERE incoming.event_date = current.event_date
+             AND incoming.adjusted_close IS NOT DISTINCT FROM current.adjusted_close
+             AND incoming.unadjusted_close IS NOT DISTINCT FROM current.unadjusted_close
+         )`,
+      [instrumentId, JSON.stringify(normalizedRecords.map(item => ({
+        event_date: item.eventDate,
+        adjusted_close: item.adjustedClose,
+        unadjusted_close: item.unadjustedClose
+      })))]
+    );
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
   }
 
   return {

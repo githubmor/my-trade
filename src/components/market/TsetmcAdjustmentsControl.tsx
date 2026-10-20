@@ -30,10 +30,42 @@ interface InstrumentOption {
 }
 
 interface InstrumentList { items: InstrumentOption[]; total: number; page: number; pageSize: number }
+interface AdjustmentIssueReport {
+  total: number;
+  items: Array<{
+    instrumentId: number;
+    symbol: string | null;
+    name: string | null;
+    eventDate: string;
+    code: string;
+    message: string;
+    records: Array<{ adjustedClose: string | null; unadjustedClose: string | null }>;
+    previousTradingDate: string | null;
+    previousClose: string | null;
+    eventDayClose: string | null;
+    appliedAt: string;
+  }>;
+}
 interface AdjustmentDetails {
   instrument: { id: number; source_id: string; symbol: string | null; name: string | null };
   priceAdjustments: Array<{ id: string; event_date: string; adjusted_close: string | null; unadjusted_close: string | null; corporate_type_code: string | null }>;
   shareChanges: Array<{ id: string; event_date: string; number_of_shares_old: string | null; number_of_shares_new: string | null }>;
+  application: null | {
+    status: 'SUCCESS' | 'WARNING' | 'ERROR' | 'NO_DATA' | 'NO_ADJUSTMENTS';
+    adjusted_row_count: number;
+    event_count: number;
+    issue_count: number;
+    issues: Array<{
+      eventDate: string;
+      code: string;
+      message: string;
+      records: Array<{ adjustedClose: string | null; unadjustedClose: string | null }>;
+      previousTradingDate: string | null;
+      previousClose: string | null;
+      eventDayClose: string | null;
+    }>;
+    applied_at: string;
+  };
 }
 
 type Scope = 'stocks_and_funds' | 'instrument';
@@ -99,19 +131,45 @@ export default function TsetmcAdjustmentsControl() {
     refreshInterval: (latest) => latest && ['CREATED', 'RUNNING', 'STOP_REQUESTED'].includes(latest.status) ? 2000 : 0,
     revalidateOnFocus: false
   });
+  const applyJobQuery = useMemo(() => {
+    const params = new URLSearchParams({ jobType: 'PRICE_ADJUSTMENTS_APPLY' });
+    if (targetId !== null) params.set('targetId', String(targetId));
+    return `/api/market/jobs?${params.toString()}`;
+  }, [targetId]);
+  const { data: applyJob, mutate: mutateApplyJob } = useSWR<ProcessingJob | null>(applyJobQuery, fetcher, {
+    refreshInterval: latest => latest && ['CREATED', 'RUNNING', 'STOP_REQUESTED'].includes(latest.status) ? 2000 : 0,
+    revalidateOnFocus: false
+  });
+  const active = Boolean(job && ['CREATED', 'RUNNING', 'STOP_REQUESTED'].includes(job.status));
+  const activeApply = Boolean(applyJob && ['CREATED', 'RUNNING', 'STOP_REQUESTED'].includes(applyJob.status));
+  const issueQuery = `/api/market/adjustments/applications${targetId === null ? '' : `?targetId=${targetId}`}`;
+  const { data: issueReport, mutate: mutateIssueReport } = useSWR<AdjustmentIssueReport>(issueQuery, fetcher, {
+    refreshInterval: () => activeApply || active ? 3000 : 0
+  });
 
   const listKey = `/api/market/adjustments/instruments?${new URLSearchParams({ q: listSearch.trim(), status: listFilter, page: String(listPage) })}`;
   const { data: instrumentList, isLoading: listLoading } = useSWR<InstrumentList>(listKey, fetcher, {
-    refreshInterval: () => active ? 5000 : 0
+    refreshInterval: () => active || activeApply ? 5000 : 0
   });
   const detailKey = selected ? `/api/market/adjustments/instruments/${selected.id}` : null;
-  const { data: details, isLoading: detailsLoading } = useSWR<AdjustmentDetails>(detailKey, fetcher, {
-    refreshInterval: () => active ? 5000 : 0
+  const { data: details, isLoading: detailsLoading, mutate: mutateDetails } = useSWR<AdjustmentDetails>(detailKey, fetcher, {
+    refreshInterval: () => active || activeApply ? 3000 : 0
   });
 
-  const active = Boolean(job && ['CREATED', 'RUNNING', 'STOP_REQUESTED'].includes(job.status));
   const completedUnits = job ? job.processed + job.skipped + job.failed : 0;
   const progress = job && job.total > 0 ? Math.min(100, Math.round((completedUnits / job.total) * 100)) : 0;
+
+  useEffect(() => {
+    if (!job || active) return;
+    void mutateIssueReport();
+    if (selected) void mutateDetails();
+  }, [job, active, selected, mutateDetails, mutateIssueReport]);
+
+  useEffect(() => {
+    if (!applyJob || activeApply) return;
+    void mutateIssueReport();
+    if (selected) void mutateDetails();
+  }, [applyJob, activeApply, selected, mutateDetails, mutateIssueReport]);
 
   async function start() {
     if (isStarting || active || (scope === 'instrument' && targetId === null)) return;
@@ -134,18 +192,40 @@ export default function TsetmcAdjustmentsControl() {
   }
 
   async function stop() {
-    if (!job || isStopping) return;
+    const activeJob = activeApply ? applyJob : job;
+    if (!activeJob || isStopping) return;
     setError(null);
     setIsStopping(true);
     try {
-      const response = await fetch(`/api/market/jobs/${job.id}/stop`, { method: 'POST' });
+      const response = await fetch(`/api/market/jobs/${activeJob.id}/stop`, { method: 'POST' });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'توقف Job ناموفق بود');
-      await mutate();
+      if (activeApply) await mutateApplyJob(); else await mutate();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'توقف Job ناموفق بود');
     } finally {
       setIsStopping(false);
+    }
+  }
+
+  async function applyStoredAdjustments() {
+    if (activeApply || active || (scope === 'instrument' && targetId === null)) return;
+    setError(null);
+    setIsStarting(true);
+    try {
+      const response = await fetch('/api/market/jobs', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobType: 'PRICE_ADJUSTMENTS_APPLY', targetId })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'شروع اعمال تعدیل ناموفق بود');
+      await mutateApplyJob(result.job);
+      if (selected) await mutateDetails();
+      await mutateIssueReport();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'شروع اعمال تعدیل ناموفق بود');
+    } finally {
+      setIsStarting(false);
     }
   }
 
@@ -157,7 +237,7 @@ export default function TsetmcAdjustmentsControl() {
           <div>
             <h2 className="card-title text-base">دریافت تعدیل قیمت و تغییر تعداد سهام</h2>
             <p className="text-sm text-base-content/60">
-              رویدادهای TSETMC را دریافت و در جداول بازار ذخیره می‌کند؛ قیمت‌های تاریخچه را تغییر نمی‌دهد.
+            دریافت رویدادها پس از ذخیره، سری تعدیل‌شده را از تاریخچهٔ موجود بازسازی می‌کند. قیمت‌های خام دست‌نخورده می‌مانند.
             </p>
           </div>
           {job && <span className={`badge ${statusClass(job.status)}`}>{statusLabel(job.status)}</span>}
@@ -168,7 +248,7 @@ export default function TsetmcAdjustmentsControl() {
             type="button"
             className={`rounded-box border p-4 text-right ${scope === 'stocks_and_funds' ? 'border-primary bg-primary/5' : 'border-base-300'}`}
             onClick={() => setScope('stocks_and_funds')}
-            disabled={active}
+            disabled={active || activeApply}
           >
             <span className="font-semibold">سهام و صندوق‌ها</span>
             <span className="mt-1 block text-xs text-base-content/60">دامنهٔ پیش‌فرض بازار؛ پردازش ترتیبی و قابل توقف</span>
@@ -177,7 +257,7 @@ export default function TsetmcAdjustmentsControl() {
             type="button"
             className={`rounded-box border p-4 text-right ${scope === 'instrument' ? 'border-primary bg-primary/5' : 'border-base-300'}`}
             onClick={() => setScope('instrument')}
-            disabled={active}
+            disabled={active || activeApply}
           >
             <span className="font-semibold">یک نماد مشخص</span>
             <span className="mt-1 block text-xs text-base-content/60">برای بررسی یا تکمیل یک نماد بدون اجرای دسته‌ای</span>
@@ -193,7 +273,7 @@ export default function TsetmcAdjustmentsControl() {
               value={search}
               onChange={(event) => { setSearch(event.target.value); setSelected(null); }}
               placeholder="حداقل دو نویسه وارد کنید"
-              disabled={active}
+              disabled={active || activeApply}
             />
             {isSearching && <p className="mt-2 text-xs text-base-content/60">در حال جست‌وجو...</p>}
             {options.length > 0 && !selected && (
@@ -239,17 +319,57 @@ export default function TsetmcAdjustmentsControl() {
           </div>
         )}
 
+        {applyJob && (
+          <div className="space-y-3 rounded-box border border-primary/20 bg-primary/5 p-4">
+            <div className="flex items-center justify-between text-sm">
+              <span className="font-medium">اعمال روی تاریخچهٔ ذخیره‌شده · Job #{applyJob.id}</span>
+              <span className={`badge ${statusClass(applyJob.status)}`}>{statusLabel(applyJob.status)}</span>
+            </div>
+            <div className="text-xs text-base-content/60">
+              {applyJob.processed.toLocaleString('fa-IR')} نماد موفق · {applyJob.failed.toLocaleString('fa-IR')} نماد نیازمند بررسی از {applyJob.total.toLocaleString('fa-IR')}
+            </div>
+            <progress className="progress progress-primary w-full" value={applyJob.total ? Math.min(100, Math.round(((applyJob.processed + applyJob.skipped + applyJob.failed) / applyJob.total) * 100)) : 0} max="100" />
+            {applyJob.status === 'FAILED' && applyJob.errorMessage && <div className="alert alert-error text-sm">{applyJob.errorMessage}</div>}
+          </div>
+        )}
+
+        {issueReport && (issueReport.total > 0 || applyJob) && (
+          <div className="space-y-3 rounded-box border border-warning/30 bg-warning/5 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <strong className="text-sm">گزارش موارد نیازمند بررسی</strong>
+              <span className={`badge ${issueReport.total > 0 ? 'badge-warning' : 'badge-success'}`}>
+                {issueReport.total.toLocaleString('fa-IR')} مورد
+              </span>
+            </div>
+            {issueReport.total === 0 ? <p className="text-xs text-base-content/60">برای نمادهای پردازش‌شده موردی گزارش نشده است.</p> : (
+              <div className="max-h-72 space-y-2 overflow-y-auto">
+                {issueReport.items.map((issue, index) => <div key={`${issue.instrumentId}-${issue.eventDate}-${issue.code}-${index}`} className="rounded-lg bg-base-100 p-3 text-xs">
+                  <strong>{issue.symbol ?? issue.name ?? issue.instrumentId} · {new Date(issue.eventDate).toLocaleDateString('fa-IR')} · {issue.code}</strong>
+                  <p className="mt-1">{issue.message}</p>
+                  <p className="mt-1 text-base-content/60">قیمت‌های رویداد: {issue.records.map(record => `${record.adjustedClose ?? '—'} ← ${record.unadjustedClose ?? '—'}`).join('، ')} · روز قبل: {issue.previousTradingDate ? `${new Date(issue.previousTradingDate).toLocaleDateString('fa-IR')} / ${issue.previousClose ?? '—'}` : 'بدون تاریخچه'} · قیمت روز رویداد: {issue.eventDayClose ?? '—'}</p>
+                </div>)}
+                {issueReport.total > issueReport.items.length && <p className="text-center text-xs text-base-content/60">۱۰۰ مورد اخیر از {issueReport.total.toLocaleString('fa-IR')} مورد</p>}
+              </div>
+            )}
+          </div>
+        )}
+
         {error && <div className="alert alert-error text-sm">{error}</div>}
 
         <div className="flex justify-end">
-          {active ? (
-            <button type="button" className="btn btn-warning" disabled={isStopping || job?.status === 'STOP_REQUESTED'} onClick={stop}>
-              {isStopping || job?.status === 'STOP_REQUESTED' ? 'در حال توقف...' : 'توقف پس از نماد جاری'}
+          {active || activeApply ? (
+            <button type="button" className="btn btn-warning" disabled={isStopping || job?.status === 'STOP_REQUESTED' || applyJob?.status === 'STOP_REQUESTED'} onClick={stop}>
+              {isStopping || job?.status === 'STOP_REQUESTED' || applyJob?.status === 'STOP_REQUESTED' ? 'در حال توقف...' : 'توقف پس از نماد جاری'}
             </button>
           ) : (
-            <button type="button" className="btn btn-primary" disabled={isStarting || (scope === 'instrument' && targetId === null)} onClick={start}>
-              {isStarting ? 'در حال شروع...' : job ? 'اجرای دوباره دریافت' : 'شروع دریافت'}
-            </button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className="btn btn-outline btn-primary" disabled={isStarting || (scope === 'instrument' && targetId === null)} onClick={applyStoredAdjustments}>
+                {isStarting ? 'در حال شروع...' : 'اعمال تعدیل‌های ذخیره‌شده'}
+              </button>
+              <button type="button" className="btn btn-primary" disabled={isStarting} onClick={start}>
+                {isStarting ? 'در حال شروع...' : job ? 'اجرای دوبارهٔ دریافت و اعمال' : 'شروع دریافت و اعمال'}
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -287,6 +407,26 @@ export default function TsetmcAdjustmentsControl() {
           {selected.lastError && <div className="alert alert-error py-2 text-xs"><span>آخرین خطا: {selected.lastError}</span></div>}
           {detailsLoading && <p className="text-sm text-base-content/60">در حال دریافت جزئیات…</p>}
           {details && <>
+            <div className="rounded-box border border-base-300 bg-base-200 p-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong>سری قیمت تعدیل‌شده</strong>
+                {details.application && <span className={`badge ${details.application.status === 'SUCCESS' ? 'badge-success' : details.application.status === 'WARNING' || details.application.status === 'ERROR' ? 'badge-warning' : 'badge-ghost'}`}>
+                  {details.application.status === 'SUCCESS' ? 'اعمال شده' : details.application.status === 'WARNING' ? 'اعمال با مورد قابل بررسی' : details.application.status === 'NO_DATA' ? 'تاریخچه موجود نیست' : details.application.status === 'NO_ADJUSTMENTS' ? 'رویداد تعدیل ندارد' : 'خطا'}
+                </span>}
+                {!details.application && <span className="badge badge-ghost">هنوز اجرا نشده</span>}
+              </div>
+              {details.application && <p className="mt-2 text-xs text-base-content/60">
+                {details.application.adjusted_row_count.toLocaleString('fa-IR')} روز بازسازی‌شده · {details.application.event_count.toLocaleString('fa-IR')} رکورد رویداد · {new Date(details.application.applied_at).toLocaleString('fa-IR')}
+              </p>}
+              <p className="mt-1 text-xs text-base-content/60">قیمت‌های اصلی در daily_prices حفظ می‌شوند؛ خروجی در جدول سری تعدیل‌شده ذخیره می‌شود.</p>
+            </div>
+            {details.application?.issues.map((issue, index) => <div key={`${issue.eventDate}-${issue.code}-${index}`} className="alert alert-warning items-start py-2 text-xs">
+              <div>
+                <strong>{selected.symbol ?? selected.sourceId} · {new Date(issue.eventDate).toLocaleDateString('fa-IR')} · {issue.code}</strong>
+                <p>{issue.message}</p>
+                <p>قیمت‌های رویداد: {issue.records.map(record => `${record.adjustedClose ?? '—'} ← ${record.unadjustedClose ?? '—'}`).join('، ')} · روز قبل: {issue.previousTradingDate ? `${new Date(issue.previousTradingDate).toLocaleDateString('fa-IR')} / ${issue.previousClose ?? '—'}` : 'بدون تاریخچه'} · قیمت روز رویداد: {issue.eventDayClose ?? '—'}</p>
+              </div>
+            </div>)}
             <div><h4 className="mb-2 text-sm font-medium">تعدیل‌های قیمت ({details.priceAdjustments.length.toLocaleString('fa-IR')})</h4><div className="max-h-52 overflow-auto rounded-box border border-base-300"><table className="table table-sm"><thead><tr><th>تاریخ</th><th>قیمت تعدیل‌شده</th><th>قیمت بدون تعدیل</th><th>نوع</th></tr></thead><tbody>{details.priceAdjustments.map(event => <tr key={event.id}><td>{new Date(event.event_date).toLocaleDateString('fa-IR')}</td><td>{event.adjusted_close ?? '—'}</td><td>{event.unadjusted_close ?? '—'}</td><td>{event.corporate_type_code ?? '—'}</td></tr>)}{details.priceAdjustments.length === 0 && <tr><td colSpan={4} className="text-center text-base-content/50">رویداد تعدیل قیمتی ثبت نشده است.</td></tr>}</tbody></table></div></div>
             <div><h4 className="mb-2 text-sm font-medium">تغییر تعداد سهام ({details.shareChanges.length.toLocaleString('fa-IR')})</h4><div className="max-h-44 overflow-auto rounded-box border border-base-300"><table className="table table-sm"><thead><tr><th>تاریخ</th><th>سهام قبل</th><th>سهام بعد</th></tr></thead><tbody>{details.shareChanges.map(event => <tr key={event.id}><td>{new Date(event.event_date).toLocaleDateString('fa-IR')}</td><td>{event.number_of_shares_old ?? '—'}</td><td>{event.number_of_shares_new ?? '—'}</td></tr>)}{details.shareChanges.length === 0 && <tr><td colSpan={3} className="text-center text-base-content/50">تغییر سهامی ثبت نشده است.</td></tr>}</tbody></table></div></div>
           </>}

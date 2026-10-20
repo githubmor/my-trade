@@ -7,6 +7,7 @@ export type ProcessingJobType =
   | 'SIGNALS'
   | 'STRATEGY'
   | 'TSETMC_ADJUSTMENTS'
+  | 'PRICE_ADJUSTMENTS_APPLY'
   | 'CODAL_NOTICES';
 
 export type ProcessingJobStatus =

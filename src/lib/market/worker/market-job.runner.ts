@@ -9,6 +9,7 @@ import {
 
 import { collectTsetmcAdjustments } from '@/lib/collectors/tsetmc-adjustments.collector';
 import { recordTsetmcAdjustmentSync } from '@/lib/market/tsetmc-adjustments.repository';
+import { applyTsetmcPriceAdjustments, listPriceAdjustmentApplicationInstruments } from '@/lib/market/price-adjustment-application';
 import { collectCodalNotices } from '@/lib/collectors/codal-notices.collector';
 import { db } from '@/lib/db';
 
@@ -38,6 +39,10 @@ export async function runMarketJob(job: ProcessingJob): Promise<void> {
 
       case 'TSETMC_ADJUSTMENTS':
         await runTsetmcAdjustmentsJob(job);
+        return;
+
+      case 'PRICE_ADJUSTMENTS_APPLY':
+        await runPriceAdjustmentsApplyJob(job);
         return;
 
       case 'CODAL_NOTICES':
@@ -154,12 +159,21 @@ async function runTsetmcAdjustmentsJob(job: ProcessingJob): Promise<void> {
 
     try {
       const result = await collectTsetmcAdjustments({ ...instrument, log: job.targetId !== null });
+      let applicationHasIssues = false;
 
-      if (result.errors.length > 0) {
+      const applied = await applyTsetmcPriceAdjustments(instrument.instrumentId);
+      if (applied.status === 'WARNING' || applied.status === 'ERROR' || applied.status === 'NO_DATA') {
+        applicationHasIssues = true;
+        console.error('[PRICE-ADJUSTMENTS] Automatic application reported issues', applied);
+      }
+
+      if (result.errors.length > 0 || applicationHasIssues) {
         summary.failed++;
-        console.error('[TSETMC-ADJUSTMENTS] Instrument collection incomplete', {
+        console.error('[TSETMC-ADJUSTMENTS] Instrument collection or price application needs review', {
           instrumentId: instrument.instrumentId,
-          errors: result.errors
+          collectionErrors: result.errors,
+          applicationStatus: applied.status,
+          applicationIssues: applied.issues
         });
       } else if (result.priceAdjustments.received + result.shareChanges.received === 0) {
         summary.skipped++;
@@ -201,6 +215,40 @@ async function runTsetmcAdjustmentsJob(job: ProcessingJob): Promise<void> {
     return;
   }
 
+  await completeProcessingJob(job.id, summary);
+}
+
+async function runPriceAdjustmentsApplyJob(job: ProcessingJob): Promise<void> {
+  const instruments = await listPriceAdjustmentApplicationInstruments(job.targetId);
+  const summary = { processed: 0, skipped: 0, failed: 0, total: instruments.length };
+
+  for (const instrumentId of instruments) {
+    if (await isProcessingJobStopRequested(job.id)) {
+      await stopProcessingJob(job.id, summary);
+      return;
+    }
+
+    try {
+      const result = await applyTsetmcPriceAdjustments(instrumentId);
+      if (result.status === 'WARNING' || result.status === 'ERROR' || result.status === 'NO_DATA') summary.failed++;
+      else summary.processed++;
+    } catch (error) {
+      summary.failed++;
+      console.error('[PRICE-ADJUSTMENTS] Application failed', {
+        instrumentId, error: error instanceof Error ? error.message : String(error)
+      });
+    }
+
+    const completed = summary.processed + summary.skipped + summary.failed;
+    if (job.targetId !== null || completed % 10 === 0 || completed === summary.total) {
+      await updateProcessingJobProgress(job.id, summary);
+    }
+  }
+
+  if (await isProcessingJobStopRequested(job.id)) {
+    await stopProcessingJob(job.id, summary);
+    return;
+  }
   await completeProcessingJob(job.id, summary);
 }
 

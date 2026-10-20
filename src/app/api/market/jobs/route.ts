@@ -12,7 +12,8 @@ const JOB_TYPES: ProcessingJobType[] = [
   'INDICATORS',
   'SIGNALS',
   'STRATEGY',
-  'TSETMC_ADJUSTMENTS'
+  'TSETMC_ADJUSTMENTS',
+  'PRICE_ADJUSTMENTS_APPLY'
 ];
 
 function isJobType(value: unknown): value is ProcessingJobType {
